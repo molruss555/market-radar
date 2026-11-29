@@ -1,8 +1,8 @@
 [
   {
     "id": "fed",
-    "name": "Federal Reserve",
-    "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+    "name": "Federal Reserve — Monetary Policy",
+    "url": "https://www.federalreserve.gov/feeds/press_monetary.xml",
     "category": "central_banks",
     "priority": 5,
     "type": "rss"
