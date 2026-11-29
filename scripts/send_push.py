@@ -1,26 +1,42 @@
 """Optional pilot sender; run only after confirmed site deployment. Never log endpoints/keys."""
-import datetime as dt,json,os,sys,time,urllib.request,urllib.parse
+import datetime as dt,json,os,sys,time,urllib.request,urllib.parse,urllib.error
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
 def main():
- base=os.getenv('MR_SITE_URL','').rstrip('/'); token=os.getenv('PUSH_ADMIN_TOKEN',''); key=os.getenv('VAPID_PRIVATE_KEY','');contact=os.getenv('VAPID_CONTACT','')
+ base=os.getenv('MR_SITE_URL','').strip().rstrip('/'); token=os.getenv('PUSH_ADMIN_TOKEN',''); key=os.getenv('VAPID_PRIVATE_KEY','');contact=os.getenv('VAPID_CONTACT','')
  if not all((base,token,key,contact)):print('Push not configured; skip');return 0
- if urllib.parse.urlsplit(base).scheme!='https':return 1
+ u=urllib.parse.urlsplit(base)
+ if u.scheme!='https' or not u.hostname or u.username or u.password or u.path or u.query or u.fragment:
+  print('MR_SITE_URL must be an HTTPS site origin without a path');return 1
  from pywebpush import webpush,WebPushException
  expected=json.loads((Path(__file__).resolve().parents[1]/'public/data/news.json').read_text())
  if not expected.get('changed'):print('No changes; skip');return 0
  def req(route,body=None):
   r=urllib.request.Request(base+route,data=json.dumps(body).encode() if body is not None else None,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method='POST' if body is not None else 'GET')
   with urllib.request.urlopen(r,timeout=15) as f:return json.load(f)
- # Ensure deployed JSON is the new revision, not old cache. A failed deploy sends no notifications.
- for _ in range(20):
+ # Confirm the exact revision; avoid stale cache and log safe diagnostic details.
+ revision=expected['generatedAt']
+ print(f'Expected deployment revision: {revision}',flush=True)
+ for attempt in range(1,31):
   try:
-   with urllib.request.urlopen(base+'/data/news.json?revision='+urllib.parse.quote(expected['generatedAt']),timeout=15) as f:actual=json.load(f)
-   if actual.get('generatedAt')==expected['generatedAt']:break
-  except Exception:pass
-  time.sleep(15)
- else:print('Deployment not confirmed; no push');return 1
+   query=urllib.parse.urlencode({'revision':revision,'check':f'{time.time_ns()}'})
+   request=urllib.request.Request(base+'/data/news.json?'+query,headers={'User-Agent':'MarketRadar/1.0','Accept':'application/json','Cache-Control':'no-cache','Pragma':'no-cache'})
+   with urllib.request.urlopen(request,timeout=10) as f:actual=json.load(f)
+   actual_revision=actual.get('generatedAt')
+   if actual_revision==revision:
+    print(f'Deployment confirmed on attempt {attempt}',flush=True);break
+   # Only print the revision if it is a valid ISO timestamp, not arbitrary response text.
+   try:
+    actual_revision=dt.datetime.fromisoformat(actual_revision).isoformat()
+   except (TypeError,ValueError):actual_revision='missing or invalid'
+   print(f'Deployment check {attempt}/30: observed {actual_revision}',flush=True)
+  except urllib.error.HTTPError as e:
+   print(f'Deployment check {attempt}/30: HTTP {e.code}',flush=True)
+  except Exception as e:
+   print(f'Deployment check {attempt}/30: {type(e).__name__}',flush=True)
+  if attempt<30:time.sleep(10)
+ else:print('Deployment not confirmed; no push',flush=True);return 1
  records=req('/api/list',{})['items'];sent=0;fail=0
  for row in records[:100]:
   try:
