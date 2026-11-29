@@ -1,6 +1,7 @@
 """MD 00.1: source-first collector; stdlib only. AI drafts are explicitly unreviewed."""
 import datetime as dt, email.utils, hashlib, html, json, os, pathlib, re, sys, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 from html.parser import HTMLParser
+from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]; OUT=ROOT/'public/data/news.json'
 UTC=dt.timezone.utc; NOW=dt.datetime.now(UTC); CATEGORIES='politics companies executives economy central_banks nature energy agriculture logistics technology finance geopolitics'.split()
@@ -31,14 +32,16 @@ def safe_url(s):
  try:
   p=urllib.parse.urlsplit(s);return p.scheme=='https' and bool(p.hostname) and not p.username and not p.password and not p.port
  except ValueError:return False
-def fetch(url):
+def fetch(url, payload=None):
  if not safe_url(url):raise ValueError('HTTPS required')
  agent='MarketRadar/00.1 (public RSS reader)'
  if urllib.parse.urlsplit(url).hostname in ('www.sec.gov','data.sec.gov'):
   contact=os.getenv('SEC_CONTACT','').strip()
   if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',contact):raise ValueError('SEC_CONTACT required')
   agent+=' '+contact
- req=urllib.request.Request(url,headers={'User-Agent':agent,'Accept':'*/*'})
+ headers={'User-Agent':agent,'Accept':'*/*'}
+ if payload is not None:headers['Content-Type']='application/json'
+ req=urllib.request.Request(url,data=json.dumps(payload).encode() if payload is not None else None,headers=headers)
  with urllib.request.urlopen(req,timeout=18) as r:
   if not safe_url(r.geturl()):raise ValueError('insecure redirect')
   b=r.read(LIMIT+1)
@@ -114,6 +117,63 @@ def edgar(src,raw):
   if codes:item['facts'].append({'label':{'en':'Reported form items','ru':'Пункты формы (не вывод о событии)','es':'Apartados del formulario'},'value':codes,'source':url})
   out.append(item)
  return out
+# BLS public API v1: one batched POST per refresh; no API key required.
+BLS_API='https://api.bls.gov/publicAPI/v1/timeseries/data/'
+BLS_SERIES={
+ 'CUUR0000SA0':(('CPI-U, all items','Индекс потребительских цен (CPI-U)','IPC-U, todos los artículos'),('Index, not seasonally adjusted','Индекс, без сезонной корректировки','Índice, sin ajuste estacional'),'yoy'),
+ 'WPUFD4':(('PPI, final demand','Индекс цен производителей (PPI)','IPP, demanda final'),('Index, not seasonally adjusted','Индекс, без сезонной корректировки','Índice, sin ajuste estacional'),'yoy'),
+ 'LNS14000000':(('Unemployment rate','Уровень безработицы','Tasa de desempleo'),('Rate, seasonally adjusted','Уровень, с сезонной корректировкой','Tasa, ajustada estacionalmente'),'rate'),
+ 'CES0000000001':(('Nonfarm payroll employment','Занятость вне сельского хозяйства','Empleo no agrícola'),('Employment, thousands, seasonally adjusted','Занятые, тыс., с сезонной корректировкой','Empleo, miles, ajustado estacionalmente'),'jobs'),
+}
+def tr(labels):return dict(zip(('en','ru','es'),labels))
+def bls_api(src,raw):
+ data=json.loads(raw)
+ if data.get('status')!='REQUEST_SUCCEEDED':raise ValueError('BLS API request not successful')
+ result=data.get('Results')
+ if isinstance(result,dict):series=result.get('series')
+ elif isinstance(result,list) and all(isinstance(group,dict) and isinstance(group.get('series'),list) for group in result):series=[row for group in result for row in group['series']]
+ else:raise ValueError('invalid BLS API response')
+ if not isinstance(series,list):raise ValueError('invalid BLS API series')
+ out=[];seen=set()
+ for row in series:
+  sid=row.get('seriesID')
+  if sid not in BLS_SERIES or sid in seen:continue
+  vals={}
+  for obs in row.get('data',[]):
+   y=str(obs.get('year',''));p=str(obs.get('period',''));v=str(obs.get('value',''))
+   if not re.fullmatch(r'\d{4}',y) or not re.fullmatch(r'M(0[1-9]|1[0-2])',p) or not re.fullmatch(r'-?\d{1,12}(?:\.\d{1,8})?',v):continue
+   k=(int(y),int(p[1:]));n=Decimal(v)
+   if k>(NOW.year,NOW.month) or n<0:continue
+   if k in vals and vals[k][0]!=n:raise ValueError('conflicting BLS observations')
+   notes=obs.get('footnotes') or []
+   prelim=any(isinstance(note,dict) and str(note.get('code','')).upper()=='P' for note in notes)
+   vals[k]=(n,v,prelim)
+  if not vals:continue
+  y,m=max(vals);n,v,prelim=vals[(y,m)];period=f'{y:04d}-{m:02d}'
+  names,labels,kind=BLS_SERIES[sid];url='https://data.bls.gov/timeseries/'+sid
+  title=tuple(name+' — '+period for name in names)
+  desc=('Latest available observation for the stated month; API does not supply the release date or time.','Последнее доступное значение за указанный месяц; API не сообщает дату и время публикации.','Último dato disponible del mes indicado; la API no indica la fecha ni la hora de publicación.')
+  item=record(src,sid+'|'+period,title[0],desc[0],url)
+  item['title']=tr(title);item['summary']=tr(desc);item['dateKind']='observation_period';item['observationPeriod']=period
+  item['facts']=[{'label':tr(('Observation period','Период измерения','Período de observación')),'value':period,'source':url},{'label':tr(labels),'value':v+('%' if kind=='rate' else ''),'source':url}]
+  if kind=='yoy' and (y-1,m) in vals and vals[(y-1,m)][0]>0:
+   pct=((n/vals[(y-1,m)][0]-1)*100).quantize(Decimal('0.1'),rounding=ROUND_HALF_UP)
+   item['facts'].append({'label':tr(('Year-on-year change (calculated)','Изменение за год (расчёт)','Variación interanual (cálculo)')),'value':f'{pct:+f}%','source':url})
+  if kind=='jobs':
+   prev=(y,m-1) if m>1 else (y-1,12)
+   if prev in vals:
+    diff=n-vals[prev][0]
+    item['facts'].append({'label':tr(('Monthly change, thousands (calculated)','Изменение за месяц, тыс. (расчёт)','Variación mensual, miles (cálculo)')),'value':f'{diff:+f}','source':url})
+  if prelim:item['facts'].append({'label':tr(('Data status','Статус данных','Estado del dato')),'value':tr(('Preliminary','Предварительные','Preliminar')),'source':url})
+  out.append(item);seen.add(sid)
+ if seen!=set(BLS_SERIES):raise ValueError('missing BLS series: '+','.join(sorted(set(BLS_SERIES)-seen)))
+ return out
+def collect(src):
+ if src['type']=='bls_api':
+  if src['url']!=BLS_API:raise ValueError('unexpected BLS API endpoint')
+  payload={'seriesid':list(BLS_SERIES),'startyear':str(NOW.year-2),'endyear':str(NOW.year)}
+  return bls_api(src,fetch(BLS_API,payload))
+ return {'rss':rss,'quake':quake,'calendar':ical,'edgar':edgar}[src['type']](src,fetch(src['url']))
 def fingerprint(x):return hash_id(json.dumps({k:v for k,v in x.items() if k not in ('updatedAt','translations','quality','aiCategory','aiPriority','aiSummary','priority','reviewed','reviewDigest','reviewedFacts')},sort_keys=True,ensure_ascii=False))
 def numeric(s):return set(re.findall(r'\d+(?:[.,]\d+)?',s))
 def ai_apply(item,row):
@@ -147,7 +207,7 @@ def ai_process(items):
  if not re.fullmatch(r'[a-zA-Z0-9._-]+',model):return 'invalid_model'
  try: limit=max(0,min(6,int(os.getenv('AI_MAX_BATCHES','2') or '2')))
  except ValueError:limit=2
- pending=[x for x in items if not x.get('translations') and x['status'] not in ('cancelled','withdrawn')];pending.sort(key=lambda x:(x['priority'],x.get('publishedAt') or x.get('updatedAt','')),reverse=True)
+ pending=[x for x in items if x.get('dateKind')!='observation_period' and not x.get('translations') and x['status'] not in ('cancelled','withdrawn')];pending.sort(key=lambda x:(x['priority'],x.get('publishedAt') or x.get('updatedAt','')),reverse=True)
  failed=False
  for start in range(0,min(len(pending),limit*6),6):
   batch=pending[start:start+6]; inputs=[{'id':x['id'],'title':x['title']['en'],'summary':x['summary']['en'],'category':x['category']} for x in batch]
@@ -173,7 +233,9 @@ def merge(old,fresh,calendar_ok):
    if x['sourceId']=='blscal' and k not in current and x['status'] in ('scheduled','rescheduled') and (x.get('eventDate') or '')>=NOW.date().isoformat():combined[k]={**x,'status':'withdrawn','updatedAt':iso(NOW)}
  cutoff=(NOW-dt.timedelta(days=90)).date().isoformat(); seen=set();items=[]
  for x in sorted(combined.values(),key=lambda x:(x.get('publishedAt') or x.get('updatedAt') or '',x['priority']),reverse=True):
-  if (max(x.get('eventDate') or '',(x.get('publishedAt') or '')[:10]) or x.get('updatedAt','')[:10])<cutoff:continue
+  if x.get('observationPeriod'):
+   if x['observationPeriod']<cutoff[:7]:continue
+  elif (max(x.get('eventDate') or '',(x.get('publishedAt') or '')[:10]) or x.get('updatedAt','')[:10])<cutoff:continue
   sig=(x['id'],) if x['sourceId'].startswith('sec_') else (re.sub(r'[^\w]','',x['title']['en'].casefold()),x.get('eventDate') or (x.get('publishedAt') or '')[:10])
   if sig in seen:continue
   seen.add(sig);items.append(x)
@@ -182,7 +244,7 @@ def main():
  old=json.loads(OUT.read_text()) if OUT.exists() else {'items':[]};fresh=[];report=[];calendar_ok=False
  for src in SOURCES:
   try:
-   rows={'rss':rss,'quake':quake,'calendar':ical,'edgar':edgar}[src['type']](src,fetch(src['url']));fresh+=rows;report.append({'id':src['id'],'name':src['name'],'ok':True,'count':len(rows)})
+   rows=collect(src);fresh+=rows;report.append({'id':src['id'],'name':src['name'],'ok':True,'count':len(rows)})
    if src['type']=='calendar':calendar_ok=True
   except Exception as exc:report.append({'id':src['id'],'name':src['name'],'ok':False,'count':0});print(src['id'],type(exc).__name__,getattr(exc,'code',''),file=sys.stderr)
  success=sum(r['ok'] for r in report)
