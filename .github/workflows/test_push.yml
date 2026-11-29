@@ -1,0 +1,71 @@
+name: Market Radar Test Push
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: market-radar-refresh
+  cancel-in-progress: false
+jobs:
+  test-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Send one test notification
+        env:
+          MR_SITE_URL: ${{ vars.MR_SITE_URL }}
+          PUSH_ADMIN_TOKEN: ${{ secrets.PUSH_ADMIN_TOKEN }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_CONTACT: ${{ vars.VAPID_CONTACT }}
+          PUSH_PILOT_ENABLED: ${{ vars.PUSH_PILOT_ENABLED }}
+        run: |
+          python -m pip install --quiet 'pywebpush==2.0.3'
+          python - <<'PY'
+          import os, json, requests, datetime
+          from zoneinfo import ZoneInfo
+          from urllib.parse import urlsplit
+          from pywebpush import webpush, WebPushException
+
+          def main():
+              if os.environ.get('PUSH_PILOT_ENABLED') != '1':
+                  raise SystemExit('Push pilot disabled')
+              base = os.environ['MR_SITE_URL'].strip().rstrip('/')
+              if base != 'https://market-radar-6tn.pages.dev':
+                  raise SystemExit('Unexpected site URL')
+              token = os.environ['PUSH_ADMIN_TOKEN']
+              key = os.environ['VAPID_PRIVATE_KEY']
+              contact = os.environ['VAPID_CONTACT']
+              if not all((token, key, contact)):
+                  raise SystemExit('Missing push configuration')
+              r = requests.post(base + '/api/list', json={}, headers={'Authorization': 'Bearer ' + token}, timeout=15, allow_redirects=False)
+              if r.status_code != 200:
+                  raise SystemExit(f'Subscription list HTTP {r.status_code}')
+              rows = r.json()['items']
+              print(f'Subscribers: {len(rows)}', flush=True)
+              if len(rows) != 1:
+                  raise SystemExit('Test requires exactly one subscriber')
+              row = rows[0]
+              u = urlsplit(row['endpoint'])
+              host = u.hostname or ''
+              if u.scheme != 'https' or u.username or u.password or u.port or not (host == 'web.push.apple.com' or host.endswith('.push.apple.com')):
+                  raise SystemExit('Expected one Apple push subscription')
+              hour = datetime.datetime.now(ZoneInfo(row['zone'])).hour
+              if row['quiet'] and (hour >= 22 or hour < 6):
+                  raise SystemExit('Quiet hours active; no test sent')
+              body = {'ru': 'Тестовое уведомление Market Radar.', 'en': 'Market Radar test notification.', 'es': 'Notificación de prueba de Market Radar.'}.get(row['lang'], 'Market Radar test notification.')
+              response = webpush(subscription_info={'endpoint': row['endpoint'], 'keys': {'p256dh': row['p256dh'], 'auth': row['auth']}}, data=json.dumps({'body': body}, ensure_ascii=False), vapid_private_key=key, vapid_claims={'sub': contact}, ttl=300, timeout=15)
+              if not 200 <= response.status_code < 300:
+                  raise SystemExit(f'Push HTTP {response.status_code}')
+              print(f'Test push accepted: 1; HTTP {response.status_code}; errors: 0', flush=True)
+
+          try:
+              main()
+          except WebPushException as e:
+              code = e.response.status_code if e.response is not None else 'unknown'
+              raise SystemExit(f'Push rejected: HTTP {code}') from None
+          except Exception as e:
+              raise SystemExit(f'Test failed: {type(e).__name__}') from None
+          PY
