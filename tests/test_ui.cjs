@@ -16,3 +16,20 @@ assert.equal(run('topNews(liveFixture).length'),50);
 assert.equal(run('topNews(liveFixture).some(x=>x.id==="old"||x.id==="future")'),false);
 assert.equal(run('topNews([]).length'),0);
 console.log('3 live-feed checks passed');
+
+// Automatic translations are displayed as unreviewed, with the original visible.
+assert.equal(run("draftTranslation(original,'title')"),'Завод закрыт');
+assert.equal(run("draftTranslation({...original,title:{en:'Factory is not closed',ru:'Завод не закрыт'}},'title')"),'');
+assert.equal(run("draftTranslation({...original,reviewed:true},'title')"),'');
+assert.equal(run("draftTranslation({...original,quality:'source'},'title')"),'');
+assert.equal(run("draftTranslation({...original,demo:true},'title')"),'');
+assert.equal(run("draftTranslation({...original,translations:{}},'title')"),'');
+assert.equal(run("card(original).children.some(e=>e.tagName==='H2'&&e.textContent==='Завод закрыт')"),true);
+assert.equal(run("card(original).children.some(e=>e.textContent.includes('не проверен редактором'))"),true);
+assert.equal(run("card(original).children.some(e=>e.textContent.includes('Factory is not closed'))"),true);
+assert.equal(run("card(original).children.some(e=>e.textContent.includes('Original text'))"),true);
+assert.equal(run("card(original).children.some(e=>e.textContent==='Компании')"),true);
+assert.equal(run("lang='en';draftTranslation(original,'title')"),'');
+assert.equal(run("card(original).children.some(e=>e.tagName==='H2'&&e.textContent==='Factory is not closed')"),true);
+run("lang='ru'");
+console.log('13 automatic-translation display checks passed');
