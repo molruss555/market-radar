@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Market Radar — краткие мировые события для трейдеров.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/assets/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <title>Market Radar — MD 00.1</title>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="sticky-header">
+      <div class="heading"><strong>MARKET RADAR</strong><select id="language" aria-label="Language"><option value="ru">Русский</option><option value="en">English</option><option value="es">Español</option></select></div>
+      <div id="market-status" class="market-status"><div class="market-line"><strong>NYSE / NASDAQ</strong><strong id="market-timer">--:--:--</strong></div><div class="market-line market-small"><span id="market-state"></span><span id="market-target"></span></div><div id="market-next" class="market-small"></div></div>
+      <nav id="tabs" aria-label="Navigation"></nav>
+    </header>
+    <main>
+      <div class="status-bar"><span id="section-label"></span><span id="synced-at"></span></div>
+      <div id="content"></div>
+    </main>
+    <footer><span id="footer-text"></span></footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,165 @@
+[
+  {
+    "id": "fed",
+    "name": "Federal Reserve",
+    "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+    "category": "central_banks",
+    "priority": 5,
+    "type": "rss"
+  },
+  {
+    "id": "bls",
+    "name": "Bureau of Labor Statistics",
+    "url": "https://www.bls.gov/feed/bls_latest.rss",
+    "category": "economy",
+    "priority": 5,
+    "type": "rss"
+  },
+  {
+    "id": "eia",
+    "name": "Energy Information Administration",
+    "url": "https://www.eia.gov/rss/todayinenergy.xml",
+    "category": "energy",
+    "priority": 3,
+    "type": "rss"
+  },
+  {
+    "id": "usgs",
+    "name": "USGS",
+    "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_week.geojson",
+    "category": "nature",
+    "priority": 3,
+    "type": "quake"
+  },
+  {
+    "id": "blscal",
+    "name": "BLS release calendar",
+    "url": "https://www.bls.gov/schedule/news_release/bls.ics",
+    "category": "economy",
+    "priority": 5,
+    "type": "calendar"
+  },
+  {
+    "id": "usda",
+    "name": "USDA NASS",
+    "url": "https://www.nass.usda.gov/rss/news.xml",
+    "category": "agriculture",
+    "priority": 3,
+    "type": "rss"
+  },
+  {
+    "id": "sec",
+    "name": "SEC",
+    "url": "https://www.sec.gov/news/pressreleases.rss",
+    "category": "finance",
+    "priority": 4,
+    "type": "rss"
+  },
+  {
+    "id": "uktrade",
+    "name": "GOV.UK — trade",
+    "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=department-for-business-and-trade",
+    "category": "geopolitics",
+    "priority": 4,
+    "type": "rss",
+    "headlineOnly": true
+  },
+  {
+    "id": "ukpm",
+    "name": "GOV.UK — Prime Minister",
+    "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=prime-ministers-office-10-downing-street",
+    "category": "politics",
+    "priority": 4,
+    "type": "rss",
+    "headlineOnly": true
+  },
+  {
+    "id": "ecb",
+    "name": "European Central Bank",
+    "url": "https://www.ecb.europa.eu/rss/press.html",
+    "category": "central_banks",
+    "priority": 5,
+    "type": "rss",
+    "headlineOnly": true
+  },
+  {
+    "id": "bea",
+    "name": "Bureau of Economic Analysis",
+    "url": "https://apps.bea.gov/rss/rss.xml",
+    "category": "economy",
+    "priority": 5,
+    "type": "rss"
+  },
+  {
+    "id": "uktransport",
+    "name": "GOV.UK — Department for Transport",
+    "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=department-for-transport",
+    "category": "logistics",
+    "priority": 3,
+    "type": "rss",
+    "headlineOnly": true
+  },
+  {
+    "id": "ukscience",
+    "name": "GOV.UK — Science, Innovation and Technology",
+    "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=department-for-science-innovation-and-technology",
+    "category": "technology",
+    "priority": 3,
+    "type": "rss",
+    "headlineOnly": true
+  },
+  {
+    "id": "sec_0000320193",
+    "name": "SEC EDGAR — Apple",
+    "url": "https://data.sec.gov/submissions/CIK0000320193.json",
+    "category": "companies",
+    "priority": 4,
+    "type": "edgar",
+    "cik": "0000320193"
+  },
+  {
+    "id": "sec_0000789019",
+    "name": "SEC EDGAR — Microsoft",
+    "url": "https://data.sec.gov/submissions/CIK0000789019.json",
+    "category": "companies",
+    "priority": 4,
+    "type": "edgar",
+    "cik": "0000789019"
+  },
+  {
+    "id": "sec_0001045810",
+    "name": "SEC EDGAR — NVIDIA",
+    "url": "https://data.sec.gov/submissions/CIK0001045810.json",
+    "category": "companies",
+    "priority": 4,
+    "type": "edgar",
+    "cik": "0001045810"
+  },
+  {
+    "id": "sec_0001018724",
+    "name": "SEC EDGAR — Amazon",
+    "url": "https://data.sec.gov/submissions/CIK0001018724.json",
+    "category": "companies",
+    "priority": 4,
+    "type": "edgar",
+    "cik": "0001018724"
+  },
+  {
+    "id": "sec_0001652044",
+    "name": "SEC EDGAR — Alphabet",
+    "url": "https://data.sec.gov/submissions/CIK0001652044.json",
+    "category": "companies",
+    "priority": 4,
+    "type": "edgar",
+    "cik": "0001652044"
+  },
+  {
+    "id": "sec_0001318605",
+    "name": "SEC EDGAR — Tesla",
+    "url": "https://data.sec.gov/submissions/CIK0001318605.json",
+    "category": "companies",
+    "priority": 4,
+    "type": "edgar",
+    "cik": "0001318605"
+  }
+]
