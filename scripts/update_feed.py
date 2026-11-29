@@ -94,7 +94,7 @@ def ical(src,raw):
    elif rawdate.endswith('Z'):event=dt.datetime.strptime(rawdate,'%Y%m%dT%H%M%SZ').replace(tzinfo=UTC);zone='UTC'
    else:
     match=re.search(r'TZID=([^;:]+)',params['DTSTART']);z=match.group(1) if match else None
-    if z not in ('America/New_York','US/Eastern'):continue
+    if z not in ('America/New_York','US/Eastern','US-Eastern'):continue
     event=dt.datetime.strptime(rawdate,'%Y%m%dT%H%M%S').replace(tzinfo=ZoneInfo('America/New_York'));zone='ET'
    if not NOW.date()-dt.timedelta(days=2)<=event.date()<=NOW.date()+dt.timedelta(days=180):continue
    url=fields.get('URL','');url=url if safe_url(url) else 'https://www.bls.gov/schedule/'
@@ -103,6 +103,21 @@ def ical(src,raw):
   except (ValueError,KeyError):continue
  if not out:raise ValueError('no supported calendar events; previous calendar preserved')
  return out
+def calendar_snapshot(src):
+ # Local official calendar copy, not a successful network fetch. Expires after seven days.
+ path=ROOT/'scripts/bls.ics'
+ raw=path.read_bytes()
+ if len(raw)>LIMIT:raise ValueError('snapshot too large')
+ match=re.search(br'^X-MARKET-RADAR-SNAPSHOT-DATE:(\d{4}-\d{2}-\d{2})\r?$',raw,re.M)
+ if not match:raise ValueError('snapshot date missing')
+ stamp=dt.date.fromisoformat(match.group(1).decode('ascii'))
+ age=(NOW.date()-stamp).days
+ if not 0<=age<=7:raise ValueError('snapshot expired or invalid date')
+ rows=ical({**src,'name':src['name']+' — saved copy / копия '+stamp.isoformat()},raw)
+ for row in rows:
+  row['snapshotDate']=stamp.isoformat()
+  row['facts'].append({'label':{'en':'Calendar freshness','ru':'Актуальность календаря','es':'Vigencia del calendario'},'value':{'en':'Saved copy '+stamp.isoformat()+'; changes not verified','ru':'Копия от '+stamp.isoformat()+'; изменения не проверены','es':'Copia del '+stamp.isoformat()+'; cambios no verificados'},'source':src['url']})
+ return rows
 def edgar(src,raw):
  data=json.loads(raw);rows=data['filings']['recent'];name=clean(data['name']);out=[]
  if str(data['cik']).lstrip('0')!=src['cik'].lstrip('0'):raise ValueError('wrong CIK')
@@ -241,16 +256,31 @@ def merge(old,fresh,calendar_ok):
   seen.add(sig);items.append(x)
  return items[:1200]
 def main():
- old=json.loads(OUT.read_text()) if OUT.exists() else {'items':[]};fresh=[];report=[];calendar_ok=False
+ old=json.loads(OUT.read_text()) if OUT.exists() else {'items':[]};fresh=[];report=[];calendar_ok=False;snapshot_ok=False
  for src in SOURCES:
   try:
    rows=collect(src);fresh+=rows;report.append({'id':src['id'],'name':src['name'],'ok':True,'count':len(rows)})
    if src['type']=='calendar':calendar_ok=True
-  except Exception as exc:report.append({'id':src['id'],'name':src['name'],'ok':False,'count':0});print(src['id'],type(exc).__name__,getattr(exc,'code',''),file=sys.stderr)
+  except Exception as exc:
+   entry={'id':src['id'],'name':src['name'],'ok':False,'count':0};report.append(entry);print(src['id'],type(exc).__name__,getattr(exc,'code',''),file=sys.stderr)
+   if src['id']=='blscal' and src['type']=='calendar':
+    try:
+     rows=calendar_snapshot(src)
+     # Prefer a more recent successful online calendar over an older saved copy.
+     if any(x.get('sourceId')=='blscal' and not x.get('snapshotDate') and x.get('updatedAt','')[:10]>=rows[0]['snapshotDate'] for x in old.get('items',[])):raise ValueError('newer online calendar already saved')
+     fresh+=rows;snapshot_ok=True;entry.update({'fallback':'snapshot','snapshotDate':rows[0]['snapshotDate'],'fallbackCount':len(rows)})
+     print(f"BLS calendar: saved copy {rows[0]['snapshotDate']}; {len(rows)} entries; live access failed")
+    except (OSError,ValueError,KeyError,UnicodeError) as fallback_exc:print('BLS calendar snapshot unavailable:',str(fallback_exc),file=sys.stderr)
  success=sum(r['ok'] for r in report)
  if not success:
   print('ALL SOURCES FAILED; last good file preserved',file=sys.stderr);return 1
- items=merge(old.get('items',[]),fresh,calendar_ok); excluded=set(json.loads((ROOT/'scripts/excluded_ids.json').read_text())); items=[x for x in items if x['id'] not in excluded]; ai=ai_process(items)
+ # Never treat absence from a saved copy as an official cancellation. Remove old saved copies
+ # when replaced, when expired, or when a real calendar becomes available again.
+ previous=old.get('items',[])
+ fresh_calendar_ids={x['id'] for x in fresh if x.get('sourceId')=='blscal'}
+ cutoff_snapshot=(NOW.date()-dt.timedelta(days=7)).isoformat()
+ previous=[x for x in previous if not (x.get('sourceId')=='blscal' and x.get('snapshotDate') and (x['snapshotDate']<cutoff_snapshot or ((snapshot_ok or calendar_ok) and x['id'] not in fresh_calendar_ids)))]
+ items=merge(previous,fresh,calendar_ok); excluded=set(json.loads((ROOT/'scripts/excluded_ids.json').read_text())); items=[x for x in items if x['id'] not in excluded]; ai=ai_process(items)
  reviews=json.loads((ROOT/'scripts/reviews.json').read_text());
  for x in items:
   approved(x,reviews)
