@@ -9,11 +9,11 @@
   },
   {
     "id": "bls",
-    "name": "Bureau of Labor Statistics",
-    "url": "https://www.bls.gov/feed/bls_latest.rss",
+    "name": "Bureau of Labor Statistics — Public Data API",
+    "url": "https://api.bls.gov/publicAPI/v1/timeseries/data/",
     "category": "economy",
     "priority": 5,
-    "type": "rss"
+    "type": "bls_api"
   },
   {
     "id": "eia",
