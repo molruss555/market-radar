@@ -61,3 +61,24 @@ jobs:
         env:
           PUSH_ADMIN_TOKEN: ${{ secrets.PUSH_ADMIN_TOKEN }}
         run: python scripts/check_md2_push.py
+  sync-preview-feed:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'md-2.0' && github.event.pull_request.number == 1
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: md2-candidate-feed
+          path: public/data
+      - run: |
+          git config user.name 'market-radar-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/data/md2.json
+          git diff --cached --quiet || git commit -m 'Refresh MD 2.0 preview feed from verified sources'
+          git push origin HEAD:refs/heads/md-2.0
