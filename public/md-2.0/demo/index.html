@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>MARKET RADAR MD 2.0 — DEMO</title>
+
+<link rel="stylesheet" href="demo.css">
+<link rel="icon" href="../../assets/icon-192.png">
+<script src="demo.js" defer></script>
+
+</head>
+
+<body>
+
+<header>
+<div class="container">
+    <h1>MARKET RADAR</h1>
+    <div>MD 2.0</div>
+    <div class="market-status" id="marketStatus"></div>
+</div>
+</header>
+
+<main class="container">
+
+<nav id="navigation"></nav>
+
+<div class="notice" id="demoNotice"></div>
+
+<section id="today" class="active">
+    <h2 data-t="topStocks"></h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>#</th>
+                <th data-t="company"></th>
+                <th data-t="price"></th>
+                <th data-t="change"></th>
+            </tr>
+        </thead>
+        <tbody id="stockList"></tbody>
+    </table>
+
+    <button class="full" id="stockToggle"></button>
+
+    <h2 data-t="mainNews"></h2>
+
+    <div id="mainNews"></div>
+    <div id="extraNews" class="hidden"></div>
+
+    <button class="full" id="newsToggle"></button>
+</section>
+
+<section id="upcoming">
+    <h2 data-t="upcoming"></h2>
+    <div id="upcomingList"></div>
+
+    <h2 data-t="calendar"></h2>
+
+    <select id="calendarYear">
+        <option>2026</option>
+        <option>2027</option>
+        <option>2028</option>
+    </select>
+
+    <div id="calendarList"></div>
+</section>
+
+<section id="categories">
+    <h2 data-t="categories"></h2>
+
+    <select id="categorySelect"></select>
+
+    <div id="categoryNews"></div>
+</section>
+
+<section id="watch">
+    <h2 data-t="watch"></h2>
+    <p data-t="watchDescription"></p>
+
+    <div class="watch-form">
+        <input id="watchInput" maxlength="80">
+        <button id="watchAdd" data-t="add"></button>
+    </div>
+
+    <div id="watchList"></div>
+
+    <h2 data-t="personalNews"></h2>
+    <div id="watchNews"></div>
+
+    <h2 data-t="companies"></h2>
+
+    <input id="companySearch"
+       >
+
+    <div id="companyList"></div>
+</section>
+
+<section id="archive">
+    <h2 data-t="archive"></h2>
+
+    <input type="date" id="archiveDate">
+
+    <div id="archiveList"></div>
+</section>
+
+<section id="settings">
+    <h2 data-t="settings"></h2>
+
+    <div class="settings-row">
+        <span data-t="language"></span>
+
+        <select id="languageSelect">
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+            <option value="es">Español</option>
+        </select>
+    </div>
+
+    <div class="settings-row">
+        <span data-t="notifications"></span>
+        <input type="checkbox"
+            id="notifications"
+            checked>
+    </div>
+
+    <div class="settings-row">
+        <span data-t="frequency"></span>
+        <select id="frequency">
+            <option value="1">1 h</option>
+            <option value="3" selected>3 h</option>
+            <option value="6">6 h</option>
+            <option value="12">12 h</option>
+            <option value="24">24 h</option>
+        </select>
+    </div>
+
+    <div class="settings-row">
+        <span data-t="importantOnly"></span>
+        <input type="checkbox"
+            id="importantOnly">
+    </div>
+
+    <div class="settings-row">
+        <span data-t="watchNotifications"></span>
+        <input type="checkbox"
+            id="watchNotifications"
+            checked>
+    </div>
+
+    <div class="settings-row">
+        <span data-t="timezone"></span>
+        <span>ET / New York</span>
+    </div>
+
+    <div class="settings-row">
+        <span data-t="version"></span>
+        <strong>MD 2.0</strong>
+    </div>
+
+    <h2 data-t="sources"></h2>
+
+    <div id="sourceList"></div>
+
+    <button class="full" id="resetSettings"
+        data-t="reset"></button>
+
+    <p data-t="sessionNotice"></p>
+</section>
+
+</main>
+
+<footer>
+<div class="container">
+    MARKET RADAR MD 2.0
+    <p data-t="footer"></p>
+</div>
+</footer>
+
+
+</body>
+</html>
