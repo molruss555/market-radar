@@ -24,11 +24,13 @@ def request(path, post=False, token=None):
 
 
 def main():
+    stage = 'public configuration'
     try:
         config = request('/api/push-config')
         if config.get('enabled') is not True:
             print('::error::Production Push pilot disabled')
             return 1
+        stage = 'anonymous authorization check'
         try:
             request('/api/list', post=True)
         except HTTPError as exc:
@@ -41,6 +43,7 @@ def main():
         if not token:
             print('::error::Server-side Push admin credential unavailable')
             return 1
+        stage = 'authenticated D1 read'
         result = request('/api/list', post=True, token=token)
         if not isinstance(result.get('items'), list):
             print('::error::Unexpected subscription list shape')
@@ -48,7 +51,7 @@ def main():
         print('::notice title=Push read-only check::Pilot and protected D1 list reachable. No Push sent.')
         return 0
     except (URLError, ValueError, TimeoutError) as exc:
-        print(f'::error::Production Push read-only check failed: {type(exc).__name__} {getattr(exc, "code", "")}')
+        print(f'::error::Production Push read-only check failed at {stage}: {type(exc).__name__} {getattr(exc, "code", "")}')
         return 1
 
 

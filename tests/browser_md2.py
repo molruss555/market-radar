@@ -37,6 +37,9 @@ def exercise(browser, url, viewport):
     expect(page.locator("[data-story]:visible")).to_have_count(10)
     expect(page.locator("[data-stock]:visible")).to_have_count(min(len(feed["ranking"]), 5))
     expect(page.get_by_text("Котировки пока недоступны")).to_be_visible()
+    if len(feed["ranking"]) > 5:
+        page.get_by_text("Показать остальные акции", exact=True).click()
+        expect(page.locator("[data-stock]:visible")).to_have_count(len(feed["ranking"]))
     expect(page.locator("#clock")).to_contain_text("ET")
     expect(page.locator("#market-next")).not_to_be_empty()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

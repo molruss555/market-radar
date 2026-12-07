@@ -68,3 +68,18 @@ class MD2FeedTests(unittest.TestCase):
         self.assertEqual(connection.execute(query).fetchall(), [(0, 1)])
         connection.execute('DELETE FROM subscriptions')
         self.assertEqual(connection.execute('SELECT count(*) FROM md2_push_prefs').fetchone(), (0,))
+
+    def test_news_rank_uses_priority_and_recency_without_filling_missing_tickers(self):
+        rows = [
+            {**ROW, 'id': 'older', 'ticker': 'AAPL', 'priority': 4,
+             'publishedAt': '2026-12-05T16:00:00Z'},
+            {**ROW, 'id': 'recent', 'ticker': 'MSFT', 'priority': 4,
+             'url': 'https://www.sec.gov/recent', 'sourceId': 'company'},
+            {**ROW, 'id': 'important', 'ticker': 'NVDA', 'priority': 5,
+             'url': 'https://www.sec.gov/important', 'sourceId': 'company',
+             'publishedAt': '2026-12-06T16:00:00Z'},
+        ]
+        result = build({'items': rows}, {}, {}, NOW, company_universe())
+        self.assertEqual(result['rankingMethod'], 'news')
+        self.assertEqual([item['ticker'] for item in result['ranking']], ['NVDA', 'MSFT', 'AAPL'])
+        self.assertTrue(all('price' not in item for item in result['ranking']))
