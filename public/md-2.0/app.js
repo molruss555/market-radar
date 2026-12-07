@@ -1,4 +1,5 @@
 import {aiStatus, categories, companies, countries, headlines, loadFeed, news, offline, quoteStatus, ranking, sectors, sourceStatuses, updated} from './data.js';
+import {subscriptionSettings} from './push.js';
 import {marketAt} from './market.js';
 import {languages, strings} from './strings.js';
 
@@ -23,6 +24,7 @@ let kind = 'company';
 let expandNews = false;
 let expandStocks = false;
 let feedError = false;
+let savePush = null;
 
 const local = values => values[languages.indexOf(lang)];
 const t = key => local(strings[key]);
@@ -222,8 +224,18 @@ function toggle(key) {
   const label = node('label', null, 'settings-row');
   const input = node('input');
   input.type = 'checkbox';
-  input.checked = read(key, false) === true;
-  input.addEventListener('change', () => write(key, input.checked));
+  input.checked = read(key, key === 'digest' && !!savePush) === true;
+  input.addEventListener('change', async () => {
+    write(key, input.checked);
+    if (!savePush) return;
+    const status = $('push-status');
+    try {
+      await savePush({digest: read('digest', true), urgent: read('urgent', false)});
+      if (status) status.textContent = t('pushSaved');
+    } catch {
+      if (status) status.textContent = t('pushFailed');
+    }
+  });
   label.append(input, node('span', t(key)));
   return label;
 }
@@ -237,8 +249,10 @@ function settings() {
     render();
     $('language').focus();
   });
-  panel.append(node('h2', t('settings')), language.wrapper, toggle('urgent'), toggle('digest'),
-    node('p', t('noPush'), 'meta'));
+  const pushStatus = node('p', t(savePush ? 'pushReady' : 'noPush'), 'meta');
+  pushStatus.id = 'push-status';
+  pushStatus.setAttribute('role', 'status');
+  panel.append(node('h2', t('settings')), language.wrapper, toggle('urgent'), toggle('digest'), pushStatus);
   const sources = node('section');
   const timestamp = updated ? `${dateLabel(updated.slice(0, 10))} ${updated.slice(11, 16)} UTC` : '—';
   sources.append(node('h2', t('sources')),
@@ -302,6 +316,10 @@ async function refresh() {
   }
 }
 refresh();
+subscriptionSettings().then(save => {
+  savePush = save;
+  if (save && section === 'settings') render();
+}).catch(() => {});
 window.addEventListener('online', refresh);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();

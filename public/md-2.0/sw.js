@@ -1,5 +1,5 @@
-const CACHE = 'md2-demo-shell-v2';
-const FILES = ['./', './app.js', './market.js', './data.js', './strings.js', './styles.css',
+const CACHE = 'md2-demo-shell-v3';
+const FILES = ['./', './app.js', './push.js', './market.js', './data.js', './strings.js', './styles.css',
   './manifest.webmanifest', '../assets/icon-192.png', '../assets/icon-512.png', '../assets/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {

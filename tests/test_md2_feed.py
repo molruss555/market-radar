@@ -49,3 +49,22 @@ class MD2FeedTests(unittest.TestCase):
         self.assertEqual([row['id'] for row in result], ['future'])
         self.assertTrue(result[0]['upcoming'])
         self.assertEqual(result[0]['zone'], 'ET')
+
+    def test_push_migration_preserves_existing_subscription(self):
+        import sqlite3
+        from update_feed import ROOT
+
+        connection = sqlite3.connect(':memory:')
+        connection.execute('PRAGMA foreign_keys=ON')
+        connection.executescript((ROOT / 'scripts/push-schema.sql').read_text())
+        connection.execute("INSERT INTO subscriptions(endpoint,p256dh,auth,token_hash,lang,zone) VALUES ('endpoint','key','auth','digest','ru','UTC')")
+        migration = (ROOT / 'scripts/push-md2-migration.sql').read_text()
+        connection.executescript(migration)
+        connection.executescript(migration)
+        query = ('SELECT coalesce(digest,1),coalesce(urgent,0) FROM subscriptions '
+                 'LEFT JOIN md2_push_prefs USING (endpoint)')
+        self.assertEqual(connection.execute(query).fetchall(), [(1, 0)])
+        connection.execute("INSERT INTO md2_push_prefs VALUES ('endpoint',0,1)")
+        self.assertEqual(connection.execute(query).fetchall(), [(0, 1)])
+        connection.execute('DELETE FROM subscriptions')
+        self.assertEqual(connection.execute('SELECT count(*) FROM md2_push_prefs').fetchone(), (0,))

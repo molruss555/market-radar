@@ -1,5 +1,6 @@
 """Report public readiness metrics; return failure while release data gates are unmet."""
 import json
+import os
 
 from update_feed import ROOT, company_universe
 
@@ -10,8 +11,12 @@ def main():
     working = sum(source['ok'] for source in feed['sources'])
     quotes = feed['quotes']['count']
     modeled = sum(item.get('quality') == 'ai_unreviewed' for item in archive['items'])
-    print(f'Sources: {working}/{len(feed["sources"])}; roster: {len(company_universe())}; quotes: {quotes}/100')
-    print(f'Gemini: {feed["ai"]}; available AI drafts: {modeled}; ranked companies: {len(feed["ranking"])}')
+    prefix = '::notice title=MD 2.0 integration::' if os.getenv('GITHUB_ACTIONS') else ''
+    print(f'{prefix}Sources: {working}/{len(feed["sources"])}; roster: {len(company_universe())}; quotes: {quotes}/100')
+    passed = [source['id'] for source in feed['sources'] if source['ok']]
+    for source in ('noaa_nhc', 'apple_newsroom', 'blscal'):
+        print(f'{prefix}{source}: {"available" if source in passed else "unavailable"}')
+    print(f'{prefix}Gemini: {feed["ai"]}; available AI drafts: {modeled}; ranked companies: {len(feed["ranking"])}')
     blockers = []
     if not feed['headlines']:
         blockers.append('no validated news')
@@ -22,7 +27,8 @@ def main():
     if feed['ai'] != 'attempted' or not modeled:
         blockers.append('Gemini output unverified')
     for issue in blockers:
-        print('Data gate:', issue)
+        if prefix: print(f'::error title=MD 2.0 release gate::{issue}')
+        else: print('Data gate:', issue)
     return bool(blockers)
 
 

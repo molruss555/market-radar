@@ -53,6 +53,7 @@ jobs:
         if: vars.PUSH_PILOT_ENABLED == '1'
         env:
           MR_SITE_URL: ${{ vars.MR_SITE_URL }}
+          PUSH_MD2_ENABLED: ${{ vars.PUSH_MD2_ENABLED }}
           PUSH_ADMIN_TOKEN: ${{ secrets.PUSH_ADMIN_TOKEN }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_CONTACT: ${{ vars.VAPID_CONTACT }}

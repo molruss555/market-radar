@@ -37,6 +37,7 @@ export const categories = {
   world: ['Мировые события', 'Global events', 'Sucesos internacionales'],
 };
 export const countries = {
+  GB: ['Великобритания', 'United Kingdom', 'Reino Unido'],
   US: ['США', 'United States', 'Estados Unidos'],
   CA: ['Канада', 'Canada', 'Canadá'],
   MX: ['Мексика', 'Mexico', 'México'],

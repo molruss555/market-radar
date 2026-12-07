@@ -17,7 +17,10 @@ CATEGORY = {
     'nature': 'world', 'agriculture': 'staples', 'logistics': 'industry',
     'technology': 'tech', 'geopolitics': 'politics',
 }
-COUNTRY = {'fed':'US','bls':'US','blscal':'US','eia':'US','usda':'US','sec':'US','bea':'US'}
+COUNTRY = {
+    'fed':'US','bls':'US','blscal':'US','eia':'US','usda':'US','sec':'US','bea':'US',
+    'apple_newsroom':'US','uktrade':'GB','ukpm':'GB','uktransport':'GB','ukscience':'GB',
+}
 EDGAR = {
     '0000320193':'AAPL','0000789019':'MSFT','0001045810':'NVDA',
     '0001018724':'AMZN','0001652044':'GOOGL','0001318605':'TSLA',
@@ -68,10 +71,12 @@ def event_copy(row, lang):
 
 
 def verified_impacts(row, review, tickers):
-    if review.get('digest') != review_digest(row):
+    if not isinstance(review, dict) or review.get('digest') != review_digest(row):
         return []
     result = []
     for candidate in review.get('impacts', []):
+        if not isinstance(candidate, dict):
+            continue
         ticker = candidate.get('ticker')
         sign = candidate.get('sign')
         evidence = candidate.get('evidence')
@@ -110,7 +115,9 @@ def build(raw, provider, reviews, now, tickers):
         if identity in seen:
             continue
         seen.add(identity)
-        review = reviews.get(row['id'], {})
+        review = reviews.get(row['id']) or {}
+        if not isinstance(review, dict):
+            review = {}
         impacts = verified_impacts(row, review, tickers)
         associated = {item['ticker'] for item in impacts}
         if row.get('ticker') in tickers:
@@ -133,6 +140,8 @@ def build(raw, provider, reviews, now, tickers):
             'period': period, 'impacts': impacts, 'associated': sorted(associated), 'priority': priority,
             'copy': [event_copy(row, lang) for lang in ('ru','en','es')],
             'when': day.isoformat(), 'age': max(0, age),
+            'alertEligible': not upcoming and priority == 5 and review.get('urgent') is True
+                             and review.get('digest') == review_digest(row),
         })
     news.sort(key=lambda event: (-event['priority'], abs((now.date() - dt.date.fromisoformat(event['when'])).days), event['id']))
     by_company = defaultdict(list)
@@ -206,6 +215,15 @@ def main():
     args = parser.parse_args()
     feed = build(json.loads(args.input.read_text()), json.loads(args.quotes.read_text()) if args.quotes else fetch_quote_feed(),
                  json.loads((ROOT / 'scripts/reviews.json').read_text()), dt.datetime.now(UTC), company_universe())
+    previous = json.loads(args.output.read_text()) if args.output.exists() else {}
+    known = {event['id'] for event in previous.get('news', [])}
+    current = set(feed['headlines'])
+    additions = [event for event in feed['news'] if event['id'] in current and event['id'] not in known
+                 and not event['upcoming'] and event['age'] <= 1]
+    feed['notifications'] = {
+        'new': len(additions) if known else 0,
+        'urgent': any(event['alertEligible'] for event in additions) if known else False,
+    }
     temporary = args.output.with_suffix('.tmp')
     temporary.write_text(json.dumps(feed, ensure_ascii=False, separators=(',', ':')) + '\n')
     temporary.replace(args.output)

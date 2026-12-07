@@ -1,4 +1,7 @@
 const rows = {
+  pushReady: ['Используется текущая подписка.', 'Using the existing subscription.', 'Se usa la suscripción existente.'],
+  pushSaved: ['Настройки доставки сохранены.', 'Delivery preferences saved.', 'Preferencias de envío guardadas.'],
+  pushFailed: ['Не удалось сохранить настройки доставки на сервере.', 'Could not save delivery preferences on the server.', 'No se pudieron guardar las preferencias de envío.'],
   unknownDate: ["Дата неизвестна", "Unknown date", "Fecha desconocida"],
   noNews: ["Подтверждённых событий пока нет.", "No verified stories available yet.", "Todavía no hay noticias verificadas."],
   noQuotes: ["Подтверждённых котировок для рейтинга пока нет.", "No verified quotes are available for the ranking.", "No hay cotizaciones verificadas para la clasificación."],
