@@ -158,25 +158,24 @@ def build(raw, provider, reviews, now, tickers):
     quotes = {ticker: quote for ticker in tickers if entitled
               and (quote := normalize_quote(rows.get(ticker), now))}
     ranked = []
-    for ticker, quote in quotes.items():
-        events = by_company[ticker]
-        if not events:
-            continue
-        event = min(events, key=lambda item: (item['age'], -item['priority'], item['id']))
-        average = quote['averageVolume']
-        volume_signal = min(3, quote['volume'] / average) if average else 0
-        liquidity = min(3, math.log10(max(1, quote['price'] * quote['volume'])) / 3)
-        score = event['priority'] * 3 + max(0, 3 - event['age']) + min(8, abs(quote['change'])) + volume_signal + liquidity
-        ranked.append((score, {'ticker': ticker, 'eventId': event['id'], **quote}))
-    ranked.sort(key=lambda item: (-item[0], item[1]['ticker']))
-    ranking = [row for _, row in ranked[:10]]
+    for ticker, events in by_company.items():
+        # Importance outweighs one day of freshness; the newest story breaks ties.
+        event = min(events, key=lambda item: (
+            -(3 * item['priority'] + max(0, 3 - item['age'])), item['age'], item['id'],
+        ))
+        priority_score = 3 * event['priority'] + max(0, 3 - event['age'])
+        ranked.append((priority_score, event['age'], ticker, {
+            'ticker': ticker, 'eventId': event['id'], **quotes.get(ticker, {}),
+        }))
+    ranked.sort(key=lambda item: (-item[0], item[1], item[2]))
+    ranking = [row for _, _, _, row in ranked[:10]]
     displayed = news[:50]
     ids = {event['id'] for event in displayed}
     supporting = {row['eventId'] for row in ranking}
     display_ids = ids | supporting | {event['id'] for event in news if event['associated']}
     return {
         'version': 2, 'generatedAt': raw.get('generatedAt'), 'news': [event for event in news if event['id'] in display_ids],
-        'headlines': [event['id'] for event in displayed], 'ranking': ranking,
+        'headlines': [event['id'] for event in displayed], 'ranking': ranking, 'rankingMethod': 'news',
         'sources': raw.get('sources', []), 'ai': raw.get('ai', 'unknown'),
         'quotes': {'count': len(quotes), 'source': quote_source if entitled else None},
     }

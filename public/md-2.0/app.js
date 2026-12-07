@@ -94,8 +94,6 @@ function stock({ticker, price, change, event, volume, asOf, delayMinutes}, index
   const [title, summary] = local(event.copy);
   const article = node('article');
   article.dataset.stock = ticker;
-  const amount = new Intl.NumberFormat(lang, {style: 'currency', currency: 'USD'}).format(price);
-  const delta = new Intl.NumberFormat(lang, {style: 'percent', signDisplay: 'always', minimumFractionDigits: 2}).format(change / 100);
   const sign = event.impacts.find(impact => impact.ticker === ticker)?.sign;
   const control = button(marked('company', ticker) ? t('added') : t('addWatch'), () => {
     add('company', ticker);
@@ -103,12 +101,17 @@ function stock({ticker, price, change, event, volume, asOf, delayMinutes}, index
     control.setAttribute('aria-disabled', 'true');
   });
   if (marked('company', ticker)) control.setAttribute('aria-disabled', 'true');
-  article.append(
-    node('h3', `${index + 1}. ${companyLabel(companyByTicker.get(ticker))}`),
-    node('p', `${amount} USD · ${delta}`),
-    node('p', `${t('volume')} ${new Intl.NumberFormat(lang).format(volume)} · ${quoteStatus.source} · ${dateLabel(asOf.slice(0, 10))} ${asOf.slice(11, 16)} UTC · ${delayMinutes === null ? t('delayUnknown') : `${t('delay')} ${delayMinutes} ${t('minutes')}`}`, 'meta'),
-    node('p', title), node('p', summary), eventMeta(event),
-  );
+  article.append(node('h3', `${index + 1}. ${companyLabel(companyByTicker.get(ticker))}`));
+  if (Number.isFinite(price) && Number.isFinite(change) && asOf) {
+    const amount = new Intl.NumberFormat(lang, {style: 'currency', currency: 'USD'}).format(price);
+    const delta = new Intl.NumberFormat(lang, {style: 'percent', signDisplay: 'always', minimumFractionDigits: 2}).format(change / 100);
+    const delay = delayMinutes === null ? t('delayUnknown') : `${t('delay')} ${delayMinutes} ${t('minutes')}`;
+    article.append(node('p', `${amount} USD · ${delta}`),
+      node('p', `${t('volume')} ${new Intl.NumberFormat(lang).format(volume)} · ${quoteStatus.source} · ${dateLabel(asOf.slice(0, 10))} ${asOf.slice(11, 16)} UTC · ${delay}`, 'meta'));
+  } else if (quoteStatus.count > 0) {
+    article.append(node('p', t('noQuotes'), 'meta'));
+  }
+  article.append(node('p', title), node('p', summary), eventMeta(event));
   if (sign) article.append(node('p', `${t('impact')} ${sign}`, 'impact'));
   article.append(control);
   return article;
@@ -135,8 +138,10 @@ function today() {
       headlines.slice(10).map((event, index) => story(event, index + 10)), value => { expandNews = value; }));
   }
   const stocks = node('section');
-  stocks.append(node('h2', t('ranking')), node('p', t(ranking.length ? 'quotes' : 'noQuotes'), 'notice'),
-    ...ranking.slice(0, 5).map(stock));
+  stocks.append(node('h2', t('ranking')), node('p', t('quotes'), 'meta'));
+  if (!quoteStatus.count) stocks.append(node('p', t('noQuotes'), 'notice'));
+  if (!ranking.length) stocks.append(node('p', t('noRankedNews'), 'meta'));
+  stocks.append(...ranking.slice(0, 5).map(stock));
   if (ranking.length > 5) {
     stocks.append(disclosure(expandStocks, 'moreStocks', 'lessStocks',
       ranking.slice(5).map((row, index) => stock(row, index + 5)), value => { expandStocks = value; }));

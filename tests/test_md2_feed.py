@@ -19,7 +19,7 @@ class MD2FeedTests(unittest.TestCase):
     def test_data_entitlement_and_event_association(self):
         provider = {'source': 'Test provider', 'quotes': {'AAPL': QUOTE}}
         result = build({'items': [ROW]}, provider, {}, NOW, company_universe())
-        self.assertFalse(result['ranking'])
+        self.assertEqual(result['ranking'], [{'ticker': 'AAPL', 'eventId': 'event'}])
         self.assertEqual(result['news'][0]['associated'], ['AAPL'])
         self.assertEqual(result['news'][0]['impacts'], [])
         provider['displayAuthorized'] = True

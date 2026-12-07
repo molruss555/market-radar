@@ -10,18 +10,20 @@ def main():
     feed = json.loads((ROOT / 'public/data/md2.json').read_text())
     working = sum(source['ok'] for source in feed['sources'])
     quotes = feed['quotes']['count']
-    modeled = sum(item.get('quality') == 'ai_unreviewed' for item in archive['items'])
+    modeled = archive.get('aiAccepted', 0)
     prefix = '::notice title=MD 2.0 integration::' if os.getenv('GITHUB_ACTIONS') else ''
     print(f'{prefix}Sources: {working}/{len(feed["sources"])}; roster: {len(company_universe())}; quotes: {quotes}/100')
     passed = [source['id'] for source in feed['sources'] if source['ok']]
     for source in ('noaa_nhc', 'apple_newsroom', 'blscal'):
         print(f'{prefix}{source}: {"available" if source in passed else "unavailable"}')
-    print(f'{prefix}Gemini: {feed["ai"]}; available AI drafts: {modeled}; ranked companies: {len(feed["ranking"])}')
+    print(f'{prefix}Gemini: {feed["ai"]}; new validated AI drafts: {modeled}; ranked companies: {len(feed["ranking"])}')
     blockers = []
     if not feed['headlines']:
         blockers.append('no validated news')
-    if quotes != 100:
-        blockers.append('authorized quote coverage below 100 companies')
+    if len(company_universe()) != 100:
+        blockers.append('company roster does not contain 100 tickers')
+    if feed.get('rankingMethod') != 'news':
+        blockers.append('news ranking method missing')
     if len(feed['ranking']) < 10:
         blockers.append('fewer than ten supported ranking entries')
     if feed['ai'] != 'attempted' or not modeled:

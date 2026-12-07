@@ -40,4 +40,24 @@ jobs:
           MD2_QUOTE_FEED_TOKEN: ${{ secrets.MD2_QUOTE_FEED_TOKEN }}
         run: |
           python scripts/build_md2.py
-          python scripts/check_md2_release.py
+      - name: Save candidate feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: md2-candidate-feed
+          path: public/data/md2.json
+          retention-days: 2
+      - name: Check live data gates
+        run: python scripts/check_md2_release.py
+  push-readonly:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'md-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check production Push without sending
+        env:
+          PUSH_ADMIN_TOKEN: ${{ secrets.PUSH_ADMIN_TOKEN }}
+        run: python scripts/check_md2_push.py

@@ -230,7 +230,7 @@ def review_digest(item):
  payload={'source':fingerprint(item),'translations':item.get('translations'),'category':item.get('aiCategory'),'priority':item.get('aiPriority')}
  if item.get('aiImpacts'):payload['impacts']=item['aiImpacts']
  return hash_id(json.dumps(payload,sort_keys=True,ensure_ascii=False))
-def ai_process(items):
+def ai_process(items, metrics=None):
  key=os.getenv('GEMINI_API_KEY','').strip();model=os.getenv('GEMINI_MODEL','gemini-3.1-flash-lite').strip() or 'gemini-3.1-flash-lite'
  if not key:return 'not_configured'
  if not re.fullmatch(r'[a-zA-Z0-9._-]+',model):return 'invalid_model'
@@ -257,7 +257,9 @@ def ai_process(items):
   try:
    with urllib.request.urlopen(req,timeout=45) as r:res=json.loads(r.read(LIMIT))
    result=json.loads(res['candidates'][0]['content']['parts'][0]['text']); rows={x['id']:x for x in result['items'] if isinstance(x,dict) and isinstance(x.get('id'),str)}
-   for x in batch:ai_apply(x,rows.get(x['id']))
+   for x in batch:
+    accepted=ai_apply(x,rows.get(x['id']))
+    if accepted and metrics is not None:metrics['accepted']+=1
   except Exception as exc:
    print('AI request failed:',type(exc).__name__,getattr(exc,'code',''),file=sys.stderr);failed=True;break
   finally:
@@ -339,12 +341,12 @@ def main():
  fresh_calendar_ids={x['id'] for x in fresh if x.get('sourceId')=='blscal'}
  cutoff_snapshot=(NOW.date()-dt.timedelta(days=7)).isoformat()
  previous=[x for x in previous if not (x.get('sourceId')=='blscal' and x.get('snapshotDate') and (x['snapshotDate']<cutoff_snapshot or ((snapshot_ok or calendar_ok) and x['id'] not in fresh_calendar_ids)))]
- items=merge(previous,fresh,calendar_ok); excluded=set(json.loads((ROOT/'scripts/excluded_ids.json').read_text())); items=[x for x in items if x['id'] not in excluded]; ai=ai_process(items)
+ items=merge(previous,fresh,calendar_ok); excluded=set(json.loads((ROOT/'scripts/excluded_ids.json').read_text())); items=[x for x in items if x['id'] not in excluded]; ai_metrics={'accepted':0}; ai=ai_process(items,ai_metrics)
  reviews=json.loads((ROOT/'scripts/reviews.json').read_text());
  for x in items:
   approved(x,reviews)
   x['reviewDigest']=review_digest(x)
  old_map={x['id']:x for x in old.get('items',[]) if not x.get('demo')}; changed=sum(x['id'] not in old_map or fingerprint(old_map[x['id']])!=fingerprint(x) or old_map[x['id']].get('reviewedFacts')!=x.get('reviewedFacts') or old_map[x['id']].get('reviewed')!=x.get('reviewed') for x in items)+len(set(old_map)-{x['id'] for x in items})
- data={'version':'MD 00.1','mode':'live','generatedAt':iso(NOW),'coverage':'partial' if success<len(report) else 'configured_sources_only','sources':report,'ai':ai,'changed':changed,'items':items}
+ data={'version':'MD 00.1','mode':'live','generatedAt':iso(NOW),'coverage':'partial' if success<len(report) else 'configured_sources_only','sources':report,'ai':ai,'aiAccepted':ai_metrics['accepted'],'changed':changed,'items':items}
  temp=OUT.with_suffix('.tmp');temp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n');temp.replace(OUT);print(f'{success}/{len(report)} sources; {len(items)} items; {changed} changes; AI {ai}');return 0
 if __name__=='__main__':sys.exit(main())
