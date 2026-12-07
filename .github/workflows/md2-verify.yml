@@ -1,0 +1,145 @@
+name: MD 2.0 release verification
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'md-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      preview_ready: ${{ steps.preview-ready.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          python -m unittest discover -s tests -p 'test_*.py'
+          node tests/test_clock.cjs
+          node tests/test_ui.cjs
+          node tests/test_md2.mjs
+      - name: Collect and verify official sources
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          AI_MAX_BATCHES: '6'
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+          MD2_EDGAR: '1'
+        run: python scripts/update_feed.py
+      - name: Build candidate and report release blockers
+        env:
+          MD2_QUOTE_FEED_URL: ${{ vars.MD2_QUOTE_FEED_URL }}
+          MD2_QUOTE_FEED_TOKEN: ${{ secrets.MD2_QUOTE_FEED_TOKEN }}
+        run: |
+          python scripts/build_md2.py
+      - name: Save candidate feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: md2-candidate-feed
+          path: |
+            public/data/md2.json
+            public/data/news.json
+          retention-days: 2
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+      - name: Verify real data in mobile and desktop browsers
+        run: python tests/browser_md2.py
+      - name: Mark preview ready
+        id: preview-ready
+        run: echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Check live data gates
+        run: python scripts/check_md2_release.py
+  publish-preview:
+    # Only the owner-controlled branch may receive generated data. Never write main.
+    needs: verify
+    if: always() && needs.verify.outputs.preview_ready == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'md-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: md2-candidate-feed
+          path: public/data
+      - name: Validate and publish preview data only
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          f=json.loads(Path('public/data/md2.json').read_text())
+          raw=json.loads(Path('public/data/news.json').read_text())
+          assert f['version']==2 and f['generatedAt']==raw['generatedAt']
+          by_id={x['id']:x for x in f['news']}
+          top=[by_id[k] for k in f['headlines'][:10]]
+          assert any(x['impacts'] for x in top), 'No actual impact evaluations in top ten'
+          for x in f['news']:
+              assert len(x['impacts'])<=2
+              assert len({i['ticker'] for i in x['impacts']})==len(x['impacts'])
+              assert all(i['sign'] in ('+','−') for i in x['impacts'])
+          print('Preview:',len(f['headlines']),'headlines;',sum(bool(x['impacts']) for x in top),'top stories with impacts;',sum(len(x['impacts'])==2 for x in top),'with pairs')
+          PY
+          git fetch --no-tags origin refs/heads/md-2.0
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED"
+          git config user.name 'market-radar-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/data/news.json public/data/md2.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Publish validated MD 2.0 preview feed'
+            git push origin HEAD:refs/heads/md-2.0
+          fi
+      - name: Check actual Cloudflare preview JSON
+        run: |
+          python - <<'PY'
+          import json, time, urllib.request, urllib.parse
+          from pathlib import Path
+          expected=json.loads(Path('public/data/md2.json').read_text())
+          url='https://md-2-0.market-radar-6tn.pages.dev/data/md2.json'
+          for attempt in range(18):
+              try:
+                  q=urllib.parse.urlencode({'revision':expected['generatedAt'],'check':attempt})
+                  req=urllib.request.Request(url+'?'+q,headers={'User-Agent':'MarketRadar/2.0 preview verification','Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req,timeout=10) as f:
+                      got=json.load(f)
+                  if got==expected:
+                      top=set(got['headlines'][:10])
+                      n=sum(bool(x['impacts']) for x in got['news'] if x['id'] in top)
+                      print(f'Published Cloudflare preview confirmed: {n}/10 top stories have impact labels')
+                      break
+              except (OSError,ValueError,KeyError):
+                  pass
+              time.sleep(10)
+          else:
+              raise SystemExit('Cloudflare preview revision not confirmed')
+          PY
+  push-readonly:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'md-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check production Push without sending
+        env:
+          PUSH_ADMIN_TOKEN: ${{ secrets.PUSH_ADMIN_TOKEN }}
+        run: python scripts/check_md2_push.py

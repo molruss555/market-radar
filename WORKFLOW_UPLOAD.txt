@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,12 +34,17 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           AI_MAX_BATCHES: ${{ vars.AI_MAX_BATCHES }}
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
-        run: python scripts/update_feed.py
+          MD2_EDGAR: '1'
+          MD2_QUOTE_FEED_URL: ${{ vars.MD2_QUOTE_FEED_URL }}
+          MD2_QUOTE_FEED_TOKEN: ${{ secrets.MD2_QUOTE_FEED_TOKEN }}
+        run: |
+          python scripts/update_feed.py
+          python scripts/build_md2.py
       - name: Publish JSON
         run: |
           git config user.name 'market-radar-bot'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/data/news.json
+          git add public/data/news.json public/data/md2.json
           if ! git diff --cached --quiet; then
             git commit -m 'Refresh Market Radar data'
             git push
@@ -47,6 +53,7 @@ jobs:
         if: vars.PUSH_PILOT_ENABLED == '1'
         env:
           MR_SITE_URL: ${{ vars.MR_SITE_URL }}
+          PUSH_MD2_ENABLED: ${{ vars.PUSH_MD2_ENABLED }}
           PUSH_ADMIN_TOKEN: ${{ secrets.PUSH_ADMIN_TOKEN }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_CONTACT: ${{ vars.VAPID_CONTACT }}

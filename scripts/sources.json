@@ -161,5 +161,24 @@
     "priority": 4,
     "type": "edgar",
     "cik": "0001318605"
+  },
+  {
+    "id": "noaa_nhc",
+    "name": "NOAA — National Hurricane Center",
+    "url": "https://www.nhc.noaa.gov/index-at.xml",
+    "category": "nature",
+    "priority": 3,
+    "type": "rss",
+    "headlineOnly": true
+  },
+  {
+    "id": "apple_newsroom",
+    "name": "Apple Newsroom",
+    "url": "https://www.apple.com/newsroom/rss-feed.rss",
+    "category": "companies",
+    "priority": 3,
+    "type": "rss",
+    "ticker": "AAPL",
+    "headlineOnly": true
   }
 ]

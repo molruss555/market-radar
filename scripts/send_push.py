@@ -10,10 +10,18 @@ def main():
  if u.scheme!='https' or not u.hostname or u.username or u.password or u.path or u.query or u.fragment:
   print('MR_SITE_URL must be an HTTPS site origin without a path');return 1
  from pywebpush import webpush,WebPushException
+ md2=os.getenv('PUSH_MD2_ENABLED')=='1'
+ alerts={}
+ if md2:
+  candidate=json.loads((Path(__file__).resolve().parents[1]/'public/data/md2.json').read_text())
+  alerts=candidate.get('notifications',{})
+  if not alerts.get('new'):print('No new MD 2.0 events; skip');return 0
  expected=json.loads((Path(__file__).resolve().parents[1]/'public/data/news.json').read_text())
  if not expected.get('changed'):print('No changes; skip');return 0
  def req(route,body=None):
-  r=urllib.request.Request(base+route,data=json.dumps(body).encode() if body is not None else None,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method='POST' if body is not None else 'GET')
+  headers={'Content-Type':'application/json'}
+  if body is not None:headers['Authorization']='Bearer '+token
+  r=urllib.request.Request(base+route,data=json.dumps(body).encode() if body is not None else None,headers=headers,method='POST' if body is not None else 'GET')
   with urllib.request.urlopen(r,timeout=15) as f:return json.load(f)
  # Confirm the exact revision; avoid stale cache and log safe diagnostic details.
  revision=expected['generatedAt']
@@ -21,7 +29,7 @@ def main():
  for attempt in range(1,31):
   try:
    query=urllib.parse.urlencode({'revision':revision,'check':f'{time.time_ns()}'})
-   request=urllib.request.Request(base+'/data/news.json?'+query,headers={'User-Agent':'MarketRadar/1.0','Accept':'application/json','Cache-Control':'no-cache','Pragma':'no-cache'})
+   request=urllib.request.Request(base+('/data/md2.json?' if md2 else '/data/news.json?')+query,headers={'User-Agent':'MarketRadar/1.0','Accept':'application/json','Cache-Control':'no-cache','Pragma':'no-cache'})
    with urllib.request.urlopen(request,timeout=10) as f:actual=json.load(f)
    actual_revision=actual.get('generatedAt')
    if actual_revision==revision:
@@ -37,6 +45,8 @@ def main():
    print(f'Deployment check {attempt}/30: {type(e).__name__}',flush=True)
   if attempt<30:time.sleep(10)
  else:print('Deployment not confirmed; no push',flush=True);return 1
+ if md2 and not req('/api/push-config').get('md2'):
+  print('MD 2.0 Push is not enabled in Pages; no push',flush=True);return 1
  records=req('/api/list',{})['items'];sent=0;fail=0
  for row in records[:100]:
   try:
@@ -44,8 +54,11 @@ def main():
    if u.scheme!='https' or u.username or u.password or u.port or not(h in ('fcm.googleapis.com','web.push.apple.com','updates.push.services.mozilla.com') or h.endswith('.push.apple.com') or h.endswith('.notify.windows.com')):continue
    if row['quiet'] and (dt.datetime.now(ZoneInfo(row['zone'])).hour>=22 or dt.datetime.now(ZoneInfo(row['zone'])).hour<6):continue
    if row.get('last_revision','')>=expected['generatedAt']:continue
+   urgent=md2 and alerts.get('urgent') and row.get('urgent')==1
+   if md2 and not urgent and row.get('digest',1)!=1:continue
    if not req('/api/claim',{'endpoint':row['endpoint'],'revision':expected['generatedAt']}).get('claimed'):continue
    text={'ru':'Сводка обновлена. Откройте Market Radar.','en':'Briefing updated. Open Market Radar.','es':'Resumen actualizado. Abra Market Radar.'}.get(row['lang'],'Briefing updated.')
+   if urgent:text={'ru':'Важное событие. Откройте Market Radar.','en':'Major event. Open Market Radar.','es':'Evento importante. Abre Market Radar.'}.get(row['lang'],'Major event. Open Market Radar.')
    webpush(subscription_info={'endpoint':row['endpoint'],'keys':{'p256dh':row['p256dh'],'auth':row['auth']}},data=json.dumps({'body':text},ensure_ascii=False),vapid_private_key=key,vapid_claims={'sub':contact},ttl=10800,timeout=10);sent+=1
   except WebPushException as e:
    if e.response is not None and e.response.status_code in (404,410):
