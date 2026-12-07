@@ -57,8 +57,8 @@ function link(text, url) {
 function eventMeta(event) {
   const time = event.time ? ` · ${event.time} ${event.zone || ''}`.trimEnd() : '';
   const note = event.upcoming ? `${t('upcoming')} · ` : '';
-  const meta = node('p', `${note}${event.period || dateLabel(event.date) || t('unknownDate')}${time} · `, 'meta');
-  meta.append(link(`${t('example')} (${event.source})`, event.url));
+  const meta = node('p', `${note}${local(['Дата', 'Date', 'Fecha'])}: ${event.period || dateLabel(event.date) || t('unknownDate')}${time} · `, 'meta');
+  meta.append(link(`${t('example')}: ${event.source}`, event.url));
   return meta;
 }
 
@@ -101,37 +101,43 @@ function stock({ticker, price, change, event, volume, asOf, delayMinutes}, index
     control.setAttribute('aria-disabled', 'true');
   });
   if (marked('company', ticker)) control.setAttribute('aria-disabled', 'true');
-  article.append(node('h3', `${index + 1}. ${companyLabel(companyByTicker.get(ticker))}`));
+  const heading = node('div', null, 'stockline');
+  heading.append(node('h3', `${String(index + 1).padStart(2, '0')}. ${companyLabel(companyByTicker.get(ticker))}`));
+  article.append(heading);
   if (Number.isFinite(price) && Number.isFinite(change) && asOf) {
     const amount = new Intl.NumberFormat(lang, {style: 'currency', currency: 'USD'}).format(price);
     const delta = new Intl.NumberFormat(lang, {style: 'percent', signDisplay: 'always', minimumFractionDigits: 2}).format(change / 100);
     const delay = delayMinutes === null ? t('delayUnknown') : `${t('delay')} ${delayMinutes} ${t('minutes')}`;
-    article.append(node('p', `${amount} USD · ${delta}`),
-      node('p', `${t('volume')} ${new Intl.NumberFormat(lang).format(volume)} · ${quoteStatus.source} · ${dateLabel(asOf.slice(0, 10))} ${asOf.slice(11, 16)} UTC · ${delay}`, 'meta'));
+    heading.append(node('span', `${amount} USD · ${delta}`, 'stockprice'));
+    article.append(node('p', `${t('volume')} ${new Intl.NumberFormat(lang).format(volume)} · ${quoteStatus.source} · ${dateLabel(asOf.slice(0, 10))} ${asOf.slice(11, 16)} UTC · ${delay}`, 'meta'));
   } else if (quoteStatus.count > 0) {
     article.append(node('p', t('noQuotes'), 'meta'));
   }
-  article.append(node('p', title), node('p', summary), eventMeta(event));
-  if (sign) article.append(node('p', `${t('impact')} ${sign}`, 'impact'));
+  article.append(node('h3', title), node('p', summary));
+  if (sign) article.append(node('p', `${t('impact')}: ${sign}`, 'impact'));
+  article.append(eventMeta(event));
   article.append(control);
   return article;
 }
 
 function disclosure(open, more, less, content, save) {
   const details = node('details');
-  const trigger = node('summary', t(open ? less : more));
+  const label = value => value ? t(less) : `${t(more)} (${content.length})`;
+  const trigger = node('summary', label(open));
   details.open = open;
   details.append(trigger, ...content);
   details.addEventListener('toggle', () => {
     save(details.open);
-    trigger.textContent = t(details.open ? less : more);
+    trigger.textContent = label(details.open);
   });
   return details;
 }
 
 function today() {
   const feed = node('section');
-  feed.append(node('h2', t('headlines')), ...headlines.slice(0, 10).map(story));
+  const heading = node('div', null, 'sectionhead');
+  heading.append(node('h2', t('headlines')), node('span', `${headlines.length} ${local(['новостей', 'news items', 'noticias'])}`, 'meta'));
+  feed.append(heading, ...headlines.slice(0, 10).map(story));
   if (!headlines.length) feed.append(node('p', t('noNews')));
   if (headlines.length > 10) {
     feed.append(disclosure(expandNews, 'moreNews', 'lessNews',
@@ -274,6 +280,7 @@ function settings() {
 function updateClock() {
   const market = marketAt();
   $('clock').textContent = `${market.clock} ET`;
+  $('market-session').textContent = local(['Основная торговая сессия', 'Regular trading session', 'Sesión regular']);
   $('market-state').textContent = t(market.state);
   $('market-next').textContent = market.date
     ? `${t(market.state === 'open' ? 'nextClose' : 'nextOpen')} · ${dateLabel(market.date)} ${market.time} ET`
