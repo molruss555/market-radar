@@ -45,3 +45,10 @@ select { min-width: 0; }
 input[type=checkbox] { accent-color: #000; width: 17px; height: 17px; margin: 0; flex-shrink: 0; }
 footer { border-top: 1px solid #000; margin-top: 18px; padding-top: 9px; }
 @media(max-width: 360px) { #market-next { max-width: 155px; } nav button { font-size: 12px; } }
+
+/* Approved black-and-white reference: individual company names with separate signs. */
+nav button[aria-current] { background: #000; color: #fff; border-bottom-color: #000; }
+article[data-story] .impact { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 16px; }
+.impact-company { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
+.impact-sign { font-size: 18px; line-height: 1.2; flex-shrink: 0; }
+@media (max-width: 420px) { article[data-story] .impact { grid-template-columns: minmax(0,1fr); } }

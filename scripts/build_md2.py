@@ -53,7 +53,7 @@ def normalize_quote(row, now):
 
 
 def event_copy(row, lang):
-    approved = row.get('translations', {}).get(lang, {}) if row.get('reviewed') else {}
+    approved = row.get('translations', {}).get(lang, {}) if row.get('reviewed') or row.get('quality')=='ai_unreviewed' else {}
     title = approved.get('title') or row['title'].get(lang) or row['title']['en']
     summary = approved.get('summary') or row['summary'].get(lang) or row['summary'].get('en', '')
     if not summary:
@@ -146,7 +146,7 @@ def build(raw, provider, reviews, now, tickers):
             'source': row['source'], 'url': link, 'upcoming': upcoming, 'date': date,
             'time': row.get('eventTime') or (timestamp.strftime('%H:%M') if timestamp and date == timestamp.date().isoformat() and not row.get('eventDate') else None),
             'zone': row.get('eventZone') or ('UTC' if not row.get('eventDate') or not row.get('eventTime') else None),
-            'period': period, 'impacts': impacts, 'impactMethod': 'gemini' if automatic else 'editor' if impacts else None, 'associated': sorted(associated), 'priority': priority,
+            'period': period, 'impacts': impacts, 'impactMethod': 'gemini' if automatic else 'editor' if impacts else None, 'autoTranslated': bool(row.get('translations') and not row.get('reviewed')), 'associated': sorted(associated), 'priority': priority,
             'copy': [event_copy(row, lang) for lang in ('ru','en','es')],
             'when': day.isoformat(), 'age': max(0, age),
             'alertEligible': not upcoming and priority == 5 and review.get('urgent') is True

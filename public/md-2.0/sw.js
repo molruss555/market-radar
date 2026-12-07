@@ -1,4 +1,4 @@
-const CACHE = 'md2-demo-shell-v6';
+const CACHE = 'md2-demo-shell-v7';
 const FILES = ['./', './app.js', './push.js', './market.js', './data.js', './strings.js', './styles.css',
   './manifest.webmanifest', '../assets/icon-192.png', '../assets/icon-512.png', '../assets/apple-touch-icon.png'];
 

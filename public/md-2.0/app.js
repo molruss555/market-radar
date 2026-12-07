@@ -63,7 +63,10 @@ function eventMeta(event) {
 }
 
 function impactLabel(ticker, sign) {
-  const value = node('span', `${companyLabel(companyByTicker.get(ticker))} ${sign}`);
+  const value = node('span', null, 'impact-company');
+  value.append(node('span', companyLabel(companyByTicker.get(ticker))), node('strong', sign, 'impact-sign'));
+  value.dataset.ticker = ticker;
+  value.dataset.sign = sign;
   value.setAttribute('aria-label', `${companyLabel(companyByTicker.get(ticker))}: ${t('impact')}, ${t(sign === '+' ? 'positive' : 'negative')}`);
   return value;
 }
@@ -76,6 +79,7 @@ function story(event, index) {
     node('p', `${String(index + 1).padStart(2, '0')} / ${(categories[event.category] ? local(categories[event.category]) : event.category).toLocaleUpperCase(lang)}`, 'meta'),
     node('h3', title), node('p', summary), eventMeta(event),
   );
+  if (event.autoTranslated && lang !== 'en') article.append(node('p', local(['Автоматический перевод ИИ', 'AI translation', 'Traducción automática por IA']), 'meta'));
   if (event.impacts.length) {
     const impacts = node('div', null, 'impact');
     impacts.append(...event.impacts.map(({ticker, sign}) => impactLabel(ticker, sign)));
@@ -115,6 +119,7 @@ function stock({ticker, price, change, event, volume, asOf, delayMinutes}, index
     article.append(node('p', t('noQuotes'), 'meta'));
   }
   article.append(node('h3', title), node('p', summary));
+  if (event.autoTranslated && lang !== 'en') article.append(node('p', local(['Автоматический перевод ИИ', 'AI translation', 'Traducción automática por IA']), 'meta'));
   if (sign) article.append(node('p', `${t('impact')}: ${sign}`, 'impact'));
   if (sign && event.impactMethod === 'gemini') article.append(node('p', local(['Оценка Gemini · не прогноз цены', 'Gemini assessment · not a price forecast', 'Evaluación Gemini · no predice el precio']), 'meta'));
   article.append(eventMeta(event));

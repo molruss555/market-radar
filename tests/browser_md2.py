@@ -35,15 +35,27 @@ def exercise(browser, url, viewport):
     page.goto(url)
     expect(page.locator("#sections button")).to_have_count(3)
     expect(page.locator("[data-story]:visible")).to_have_count(10)
+    by_id = {row["id"]: row for row in feed["news"]}
+    top = [by_id[key] for key in feed["headlines"][:10]]
+    assert any(row["impacts"] for row in top), "No impacts in the actual visible top ten"
+    for row in top:
+        card = page.locator(f'[data-story="{row["id"]}"]:visible')
+        expect(card.locator(".impact-company")).to_have_count(len(row["impacts"]))
+        for impact in row["impacts"]:
+            label = card.locator(f'[data-ticker="{impact["ticker"]}"]')
+            expect(label).to_be_visible()
+            expect(label.locator(".impact-sign")).to_have_text(impact["sign"])
+            expect(label).to_contain_text(f'({impact["ticker"]})')
     expect(page.locator("[data-stock]:visible")).to_have_count(min(len(feed["ranking"]), 5))
-    expect(page.get_by_text("Котировки пока недоступны")).to_be_visible()
+    if not feed["quotes"]["count"]:
+        expect(page.get_by_text("Котировки пока недоступны")).to_be_visible()
     if len(feed["ranking"]) > 5:
-        page.get_by_text("Показать остальные акции", exact=True).click()
+        page.locator("details summary").filter(has_text="Показать остальные акции").click()
         expect(page.locator("[data-stock]:visible")).to_have_count(len(feed["ranking"]))
     expect(page.locator("#clock")).to_contain_text("ET")
     expect(page.locator("#market-next")).not_to_be_empty()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.get_by_text("Читать далее", exact=True).click()
+    page.locator("details summary").filter(has_text="Читать далее").click()
     expect(page.locator("[data-story]:visible")).to_have_count(len(feed["headlines"]))
     page.get_by_role("button", name="Моё направление", exact=True).click()
     expect(page.locator("#watch-choice option")).to_have_count(100)
@@ -70,7 +82,7 @@ def exercise(browser, url, viewport):
     page.get_by_role("button", name="Ajustes").click()
     for control in page.get_by_role("checkbox").all():
         expect(control).to_be_checked()
-    expect(page.get_by_text("BLS release calendar · no disponible")).to_be_visible()
+    expect(page.locator("#content .watch-list li")).to_have_count(len(feed["sources"]))
     page.get_by_role("button", name="Mi seguimiento").click()
     expect(page.locator(f'[data-story="{event["id"]}"]')).to_be_visible()
     assert page.evaluate("navigator.serviceWorker.controller.scriptURL.endsWith('/md-2.0/sw.js')")

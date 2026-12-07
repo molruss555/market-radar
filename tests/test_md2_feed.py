@@ -50,6 +50,11 @@ class MD2FeedTests(unittest.TestCase):
                   'summary': {'en':'The regulator announced a settled charge.'}, 'sourceId':'sec'}
         self.assertGreater(substantive_priority(charge), substantive_priority(speech))
 
+    def test_unannounced_event_has_no_direction(self):
+        row = {**ROW, 'status': 'scheduled'}
+        draft = {'id': row['id'], 'importance': 5, 'impacts': [{'ticker':'AAPL','sign':'+','quote':'Apple filing','reason':'An unsupported price forecast.'}]}
+        self.assertFalse(apply_impact_analysis(row, draft, company_universe()))
+
     def test_indirect_ai_impact_and_revision(self):
         row = {**ROW, 'title': {'en': 'Flooding reduces grain harvest'},
                'summary': {'en': 'Flooding reduces grain harvest in the affected region.'},
