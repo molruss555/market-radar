@@ -98,7 +98,7 @@ function add(type, value) {
 function stock({ticker, price, change, event, volume, asOf, delayMinutes}, index) {
   const [title, summary] = local(event.copy);
   const article = node('article');
-  article.dataset.stock = ticker;
+  article.className = 'stock-detail';
   const sign = event.impacts.find(impact => impact.ticker === ticker)?.sign;
   const control = button(marked('company', ticker) ? t('added') : t('addWatch'), () => {
     add('company', ticker);
@@ -106,30 +106,57 @@ function stock({ticker, price, change, event, volume, asOf, delayMinutes}, index
     control.setAttribute('aria-disabled', 'true');
   });
   if (marked('company', ticker)) control.setAttribute('aria-disabled', 'true');
-  const heading = node('div', null, 'stockline');
-  heading.append(node('h3', `${String(index + 1).padStart(2, '0')}. ${companyLabel(companyByTicker.get(ticker))}`));
-  article.append(heading);
-  if (Number.isFinite(price) && Number.isFinite(change) && asOf) {
-    const amount = new Intl.NumberFormat(lang, {style: 'currency', currency: 'USD'}).format(price);
-    const delta = new Intl.NumberFormat(lang, {style: 'percent', signDisplay: 'always', minimumFractionDigits: 2}).format(change / 100);
+  const row = node('tr');
+  row.dataset.stock = ticker;
+  const company = node('th');
+  company.scope = 'row';
+  const {name} = companyByTicker.get(ticker);
+  company.append(node('strong', ticker), node('div', name));
+  row.append(node('td', String(index + 1)), company);
+  const hasQuote = Number.isFinite(price) && Number.isFinite(change) && asOf;
+  let amount = '—';
+  let delta = '—';
+  if (hasQuote) {
+    amount = new Intl.NumberFormat(lang, {style: 'currency', currency: 'USD'}).format(price);
+    delta = new Intl.NumberFormat(lang, {style: 'percent', signDisplay: 'always', minimumFractionDigits: 2}).format(change / 100);
     const delay = delayMinutes === null ? t('delayUnknown') : `${t('delay')} ${delayMinutes} ${t('minutes')}`;
-    heading.append(node('span', `${amount} USD · ${delta}`, 'stockprice'));
     article.append(node('p', `${t('volume')} ${new Intl.NumberFormat(lang).format(volume)} · ${quoteStatus.source} · ${dateLabel(asOf.slice(0, 10))} ${asOf.slice(11, 16)} UTC · ${delay}`, 'meta'));
-  } else if (quoteStatus.count > 0) {
-    article.append(node('p', t('noQuotes'), 'meta'));
   }
+  row.append(node('td', amount, 'quote'), node('td', delta, 'quote'));
   article.append(node('h3', title), node('p', summary));
   if (event.autoTranslated && lang !== 'en') article.append(node('p', local(['Автоматический перевод ИИ', 'AI translation', 'Traducción automática por IA']), 'meta'));
   if (sign) article.append(node('p', `${t('impact')}: ${sign}`, 'impact'));
   if (sign && event.impactMethod === 'gemini') article.append(node('p', local(['Оценка Gemini · не прогноз цены', 'Gemini assessment · not a price forecast', 'Evaluación Gemini · no predice el precio']), 'meta'));
   article.append(eventMeta(event));
   article.append(control);
-  return article;
+  const detail = node('tr');
+  const cell = node('td');
+  cell.colSpan = 4;
+  cell.append(article);
+  detail.append(cell);
+  return [row, detail];
 }
 
-function disclosure(open, more, less, content, save) {
+function stockTable(rows, offset = 0) {
+  const table = node('table', null, 'stock-table');
+  table.setAttribute('aria-label', t('ranking'));
+  const head = node('thead');
+  const labels = node('tr');
+  for (const label of ['#', t('company'), t('price'), t('change')]) {
+    const column = node('th', label);
+    column.scope = 'col';
+    labels.append(column);
+  }
+  head.append(labels);
+  const body = node('tbody');
+  body.append(...rows.flatMap((row, index) => stock(row, index + offset)));
+  table.append(head, body);
+  return table;
+}
+
+function disclosure(open, more, less, content, save, count = content.length) {
   const details = node('details');
-  const label = value => value ? t(less) : `${t(more)} (${content.length})`;
+  const label = value => value ? t(less) : `${t(more)} (${count})`;
   const trigger = node('summary', label(open));
   details.open = open;
   details.append(trigger, ...content);
@@ -154,10 +181,10 @@ function today() {
   stocks.append(node('h2', t('ranking')), node('p', t('quotes'), 'meta'));
   if (!quoteStatus.count) stocks.append(node('p', t('noQuotes'), 'notice'));
   if (!ranking.length) stocks.append(node('p', t('noRankedNews'), 'meta'));
-  stocks.append(...ranking.slice(0, 5).map(stock));
+  if (ranking.length) stocks.append(stockTable(ranking.slice(0, 5)));
   if (ranking.length > 5) {
     stocks.append(disclosure(expandStocks, 'moreStocks', 'lessStocks',
-      ranking.slice(5).map((row, index) => stock(row, index + 5)), value => { expandStocks = value; }));
+      [stockTable(ranking.slice(5), 5)], value => { expandStocks = value; }, ranking.length - 5));
   }
   return [feed, stocks];
 }

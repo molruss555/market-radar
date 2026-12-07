@@ -1,4 +1,6 @@
 const rows = {
+  price: ['Цена', 'Price', 'Precio'],
+  change: ['Изменение', 'Change', 'Variación'],
   noRankedNews: ['Пока нет подтверждённых новостей о компаниях.', 'No verified company news yet.', 'Todavía no hay noticias empresariales verificadas.'],
   pushReady: ['Используется текущая подписка.', 'Using the existing subscription.', 'Se usa la suscripción existente.'],
   pushSaved: ['Настройки доставки сохранены.', 'Delivery preferences saved.', 'Preferencias de envío guardadas.'],
