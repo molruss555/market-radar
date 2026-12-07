@@ -30,7 +30,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-          AI_MAX_BATCHES: '2'
+          AI_MAX_BATCHES: '4'
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
           MD2_EDGAR: '1'
         run: python scripts/update_feed.py
@@ -44,10 +44,57 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: md2-candidate-feed
-          path: public/data/md2.json
+          path: |
+            public/data/md2.json
+            public/data/news.json
           retention-days: 2
       - name: Check live data gates
         run: python scripts/check_md2_release.py
+  publish-preview:
+    # Only the owner-controlled branch may receive generated data. Never write main.
+    needs: verify
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'md-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: md2-candidate-feed
+          path: public/data
+      - name: Validate and publish preview data only
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          f=json.loads(Path('public/data/md2.json').read_text())
+          raw=json.loads(Path('public/data/news.json').read_text())
+          assert f['version']==2 and f['generatedAt']==raw['generatedAt']
+          by_id={x['id']:x for x in f['news']}
+          top=[by_id[k] for k in f['headlines'][:10]]
+          assert any(x['impacts'] for x in top), 'No actual impact evaluations in top ten'
+          for x in f['news']:
+              assert len(x['impacts'])<=2
+              assert len({i['ticker'] for i in x['impacts']})==len(x['impacts'])
+              assert all(i['sign'] in ('+','−') for i in x['impacts'])
+          print('Preview:',len(f['headlines']),'headlines;',sum(bool(x['impacts']) for x in top),'top stories with impacts;',sum(len(x['impacts'])==2 for x in top),'with pairs')
+          PY
+          git fetch --no-tags origin refs/heads/md-2.0
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED"
+          git config user.name 'market-radar-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/data/news.json public/data/md2.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Publish validated MD 2.0 preview feed'
+            git push origin HEAD:refs/heads/md-2.0
+          fi
   push-readonly:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'md-2.0'
     runs-on: ubuntu-latest

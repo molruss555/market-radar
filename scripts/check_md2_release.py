@@ -18,7 +18,8 @@ def main():
         print(f'{prefix}{source}: {"available" if source in passed else "unavailable"}')
     print(f'{prefix}Gemini: {feed["ai"]}; new validated AI drafts: {modeled}; ranked companies: {len(feed["ranking"])}')
     assessed = sum(bool(row.get('impacts')) for row in feed['news'] if row['id'] in feed['headlines'][:10])
-    print(f'{prefix}Top 10 stories with grounded impact assessments: {assessed}/10')
+    paired = sum(len(row.get('impacts', [])) == 2 for row in feed['news'] if row['id'] in feed['headlines'][:10])
+    print(f'{prefix}Top 10 stories with grounded impact assessments: {assessed}/10; two companies: {paired}/10')
     blockers = []
     if not assessed:
         blockers.append('no supported stock impacts in top ten stories')

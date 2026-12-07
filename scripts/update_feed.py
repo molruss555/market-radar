@@ -263,6 +263,26 @@ def apply_impact_analysis(item, row, tickers):
  item['impactAnalysis']={'version':IMPACT_VERSION,'source':fingerprint(item),'importance':score,'impacts':valid}
  return True
 
+def substantive_priority(item):
+ # A source's standing alone does not make every item market-moving.
+ title=item.get('title',{}).get('en','')
+ summary=item.get('summary',{}).get('en','')
+ text=(title+' '+summary).casefold()
+ source=item.get('sourceId','')
+ if item.get('status') in ('scheduled','rescheduled') or item.get('dateKind')=='observation_period':
+  return 1
+ if source.startswith('sec_') and not summary.strip():
+  return 1
+ if source=='usgs' or (source=='noaa_nhc' and not summary.strip()):
+  return 1
+ if source=='ecb' and (re.search(r'/press/(key|inter)/',item.get('url','')) or ':' in title and not summary.strip()):
+  return 1
+ if re.search(r'\b(charges?|penalt(y|ies)|earnings|revenue|profit|losses|guidance|cuts?|shortage|outage|disruption|flood|harvest|tariff|sanction|export|contract|acquisition|merger|recall|approval|rate decision|interest rate|supply|demand|production|strike|investment|restructur\w*|bankruptcy|settle\w*)\b',text):
+  return 5 if summary.strip() else 4
+ if summary.strip() and summary.strip()!=title.strip():
+  return 3
+ return 2
+
 def ai_process(items, metrics=None):
  key=os.getenv('GEMINI_API_KEY','').strip();model=os.getenv('GEMINI_MODEL','gemini-3.1-flash-lite').strip() or 'gemini-3.1-flash-lite'
  if not key:return 'not_configured'
@@ -281,7 +301,7 @@ def ai_process(items, metrics=None):
     return True
   return not x.get('translations')
  pending=[x for x in items if eligible(x)]
- pending.sort(key=lambda x:(bool(md2 and not current_analysis(x)),x['priority'],x.get('publishedAt') or x.get('updatedAt','')),reverse=True)
+ pending.sort(key=lambda x:(bool(md2 and not current_analysis(x)),substantive_priority(x) if md2 else x['priority'],x.get('publishedAt') or x.get('updatedAt',''),x['priority']),reverse=True)
  failed=False
  for start in range(0,min(len(pending),limit*6),6):
   batch=pending[start:start+6]; inputs=[{'id':x['id'],'title':x['title']['en'],'summary':x['summary']['en'],'category':x['category']} for x in batch]
@@ -303,7 +323,7 @@ def ai_process(items, metrics=None):
             '(12-250 chars) of the input title or summary. Reason explains the conditional causal link in English '
             '(15-240 chars), without unsupported factual claims. Omit ambiguous impacts. '
             'Importance: 5 major material market event; 1 routine or generic; prioritize material events over routine speeches. '
-            'A ticker or sector alone is not evidence of direction. Roster: '
+            'For a confirmed regulatory charge against a roster company, consider its direct adverse compliance and legal impact; do not infer financial losses not stated. For actual supply shocks or demand changes consider producers and users of the affected input separately. Historical data alone may not imply a current direction. A ticker or sector alone is not evidence of direction. Roster: '
             +json.dumps(profiles,ensure_ascii=False)+' Input: '+json.dumps(inputs,ensure_ascii=False))
   body={'contents':[{'parts':[{'text':prompt}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0,'maxOutputTokens':7000 if md2 else 5000}}
   req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key},method='POST')

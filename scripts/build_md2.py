@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from update_feed import ROOT, UTC, iso, parse_date, safe_url, review_digest, company_universe, current_analysis
+from update_feed import ROOT, UTC, iso, parse_date, safe_url, review_digest, company_universe, current_analysis, substantive_priority
 
 MAX_QUOTE_AGE = dt.timedelta(days=5)
 CATEGORY = {
@@ -136,6 +136,8 @@ def build(raw, provider, reviews, now, tickers):
                 associated.add(ticker)
         effective = (row.get('aiCategory') if row.get('reviewed') else None) or row['category']
         priority = (row.get('aiPriority') if row.get('reviewed') else None) or (analysis['importance'] if analysis else None) or row['priority']
+        if not impacts and substantive_priority(row)<=1 and not upcoming:
+            priority=min(priority,2)
         category = CATEGORY.get(effective, effective)
         if row.get('ticker') in tickers and effective in {'companies','executives'}:
             category = tickers[row['ticker']]
@@ -150,7 +152,7 @@ def build(raw, provider, reviews, now, tickers):
             'alertEligible': not upcoming and priority == 5 and review.get('urgent') is True
                              and review.get('digest') == review_digest(row),
         })
-    news.sort(key=lambda event: (-event['priority'], -bool(event['impacts']), abs((now.date() - dt.date.fromisoformat(event['when'])).days), event['id']))
+    news.sort(key=lambda event: (-(event['priority']+ (2 if event['impacts'] else 0)), -bool(event['impacts']), abs((now.date() - dt.date.fromisoformat(event['when'])).days), event['id']))
     by_company = defaultdict(list)
     for event in news:
         if event['upcoming']:

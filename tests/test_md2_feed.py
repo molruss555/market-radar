@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_md2 import build, normalize_quote  # noqa: E402
-from update_feed import UTC, company_universe, review_digest, apply_impact_analysis  # noqa: E402
+from update_feed import UTC, company_universe, review_digest, apply_impact_analysis, substantive_priority  # noqa: E402
 
 NOW = dt.datetime(2026, 12, 7, 17, tzinfo=UTC)
 QUOTE = {'asOf': '2026-12-07T16:00:00Z', 'price': 120, 'previousClose': 100, 'volume': 25000}
@@ -41,6 +41,14 @@ class MD2FeedTests(unittest.TestCase):
         changed = {**ROW, 'title': {'en': 'Corrected filing'}}
         row = build({'items': [changed]}, {}, reviews, NOW, company_universe())['news'][0]
         self.assertEqual(row['impacts'], [])
+
+    def test_material_news_ahead_of_generic_speech(self):
+        speech = {**ROW, 'title': {'en':'Governor: Financial literacy'},
+                  'summary': {'en':''}, 'sourceId':'ecb',
+                  'url':'https://www.ecb.europa.eu/press/key/example.html'}
+        charge = {**ROW, 'title': {'en':'Regulator charges company with violations'},
+                  'summary': {'en':'The regulator announced a settled charge.'}, 'sourceId':'sec'}
+        self.assertGreater(substantive_priority(charge), substantive_priority(speech))
 
     def test_indirect_ai_impact_and_revision(self):
         row = {**ROW, 'title': {'en': 'Flooding reduces grain harvest'},
