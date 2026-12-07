@@ -1,6 +1,7 @@
 """Read-only production Push checks. Never include subscription details in output."""
 import json
 import os
+import re
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -13,7 +14,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def request(path, post=False, token=None):
-    headers = {'Accept': 'application/json'}
+    headers = {'Accept': 'application/json', 'User-Agent': 'MarketRadar/2.0 (production-push-verification)', 'Cache-Control': 'no-cache'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
     if post:
@@ -52,6 +53,13 @@ def main():
         return 0
     except (URLError, ValueError, TimeoutError) as exc:
         print(f'::error::Production Push read-only check failed at {stage}: {type(exc).__name__} {getattr(exc, "code", "")}')
+        if isinstance(exc, HTTPError):
+            # Report only allowlisted response metadata; never log bodies, cookies,
+            # authorization headers, redirect URLs or subscription details.
+            for name in ('Server', 'CF-Ray', 'CF-Mitigated', 'Content-Type'):
+                value = exc.headers.get(name, '') if exc.headers else ''
+                if value and re.fullmatch(r'[A-Za-z0-9 ./;=_-]{1,150}', value):
+                    print(f'Response {name}: {value}')
         return 1
 
 
