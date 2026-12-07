@@ -17,7 +17,11 @@ def main():
     for source in ('noaa_nhc', 'apple_newsroom', 'blscal'):
         print(f'{prefix}{source}: {"available" if source in passed else "unavailable"}')
     print(f'{prefix}Gemini: {feed["ai"]}; new validated AI drafts: {modeled}; ranked companies: {len(feed["ranking"])}')
+    assessed = sum(bool(row.get('impacts')) for row in feed['news'] if row['id'] in feed['headlines'][:10])
+    print(f'{prefix}Top 10 stories with grounded impact assessments: {assessed}/10')
     blockers = []
+    if not assessed:
+        blockers.append('no supported stock impacts in top ten stories')
     if not feed['headlines']:
         blockers.append('no validated news')
     if len(company_universe()) != 100:

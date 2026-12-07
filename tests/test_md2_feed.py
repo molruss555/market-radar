@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_md2 import build, normalize_quote  # noqa: E402
-from update_feed import UTC, company_universe, review_digest  # noqa: E402
+from update_feed import UTC, company_universe, review_digest, apply_impact_analysis  # noqa: E402
 
 NOW = dt.datetime(2026, 12, 7, 17, tzinfo=UTC)
 QUOTE = {'asOf': '2026-12-07T16:00:00Z', 'price': 120, 'previousClose': 100, 'volume': 25000}
@@ -41,6 +41,27 @@ class MD2FeedTests(unittest.TestCase):
         changed = {**ROW, 'title': {'en': 'Corrected filing'}}
         row = build({'items': [changed]}, {}, reviews, NOW, company_universe())['news'][0]
         self.assertEqual(row['impacts'], [])
+
+    def test_indirect_ai_impact_and_revision(self):
+        row = {**ROW, 'title': {'en': 'Flooding reduces grain harvest'},
+               'summary': {'en': 'Flooding reduces grain harvest in the affected region.'},
+               'sourceId': 'example_agriculture', 'category': 'agriculture'}
+        draft = {'id': row['id'], 'importance': 5, 'impacts': [
+            {'ticker': 'GIS', 'sign': '−', 'quote': 'Flooding reduces grain harvest',
+             'reason': 'Reduced grain supply could increase input costs for grain-based food producers.'},
+            {'ticker': 'DE', 'sign': '−', 'quote': 'Flooding reduces grain harvest',
+             'reason': 'Farm income pressure could weaken agricultural equipment demand.'},
+        ]}
+        self.assertTrue(apply_impact_analysis(row, draft, company_universe()))
+        event = build({'items': [row]}, {}, {}, NOW, company_universe())['news'][0]
+        self.assertEqual(event['impacts'], [{'ticker': 'GIS', 'sign': '−'}, {'ticker': 'DE', 'sign': '−'}])
+        self.assertEqual(event['impactMethod'], 'gemini')
+        self.assertEqual(event['associated'], ['DE', 'GIS'])
+        changed = {**row, 'title': {'en': 'Flood damage estimates withdrawn'}}
+        self.assertEqual(build({'items': [changed]}, {}, {}, NOW, company_universe())['news'][0]['impacts'], [])
+        invalid = {**draft, 'impacts': [{**draft['impacts'][0], 'quote': 'invented evidence'}]}
+        self.assertFalse(apply_impact_analysis(row, invalid, company_universe()))
+        self.assertFalse(apply_impact_analysis(row, {**draft, 'impacts': draft['impacts'] * 2}, company_universe()))
 
     def test_future_and_demonstration(self):
         rows = [{**ROW, 'demo': True}, {**ROW, 'id': 'future', 'status': 'scheduled',

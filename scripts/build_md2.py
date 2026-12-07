@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from update_feed import ROOT, UTC, iso, parse_date, safe_url, review_digest, company_universe
+from update_feed import ROOT, UTC, iso, parse_date, safe_url, review_digest, company_universe, current_analysis
 
 MAX_QUOTE_AGE = dt.timedelta(days=5)
 CATEGORY = {
@@ -119,6 +119,13 @@ def build(raw, provider, reviews, now, tickers):
         if not isinstance(review, dict):
             review = {}
         impacts = verified_impacts(row, review, tickers)
+        analysis = current_analysis(row)
+        editorial = review.get('digest') == review_digest(row) and 'impacts' in review
+        automatic = False
+        if not editorial and analysis:
+            impacts = [{'ticker': c['ticker'], 'sign': c['sign']} for c in analysis['impacts']
+                       if c['ticker'] in tickers and c['sign'] in ('+', '−')][:2]
+            automatic = bool(impacts)
         associated = {item['ticker'] for item in impacts}
         if row.get('ticker') in tickers:
             associated.add(row['ticker'])
@@ -128,7 +135,7 @@ def build(raw, provider, reviews, now, tickers):
             if ticker in tickers:
                 associated.add(ticker)
         effective = (row.get('aiCategory') if row.get('reviewed') else None) or row['category']
-        priority = (row.get('aiPriority') if row.get('reviewed') else None) or row['priority']
+        priority = (row.get('aiPriority') if row.get('reviewed') else None) or (analysis['importance'] if analysis else None) or row['priority']
         category = CATEGORY.get(effective, effective)
         if row.get('ticker') in tickers and effective in {'companies','executives'}:
             category = tickers[row['ticker']]
@@ -137,13 +144,13 @@ def build(raw, provider, reviews, now, tickers):
             'source': row['source'], 'url': link, 'upcoming': upcoming, 'date': date,
             'time': row.get('eventTime') or (timestamp.strftime('%H:%M') if timestamp and date == timestamp.date().isoformat() and not row.get('eventDate') else None),
             'zone': row.get('eventZone') or ('UTC' if not row.get('eventDate') or not row.get('eventTime') else None),
-            'period': period, 'impacts': impacts, 'associated': sorted(associated), 'priority': priority,
+            'period': period, 'impacts': impacts, 'impactMethod': 'gemini' if automatic else 'editor' if impacts else None, 'associated': sorted(associated), 'priority': priority,
             'copy': [event_copy(row, lang) for lang in ('ru','en','es')],
             'when': day.isoformat(), 'age': max(0, age),
             'alertEligible': not upcoming and priority == 5 and review.get('urgent') is True
                              and review.get('digest') == review_digest(row),
         })
-    news.sort(key=lambda event: (-event['priority'], abs((now.date() - dt.date.fromisoformat(event['when'])).days), event['id']))
+    news.sort(key=lambda event: (-event['priority'], -bool(event['impacts']), abs((now.date() - dt.date.fromisoformat(event['when'])).days), event['id']))
     by_company = defaultdict(list)
     for event in news:
         if event['upcoming']:

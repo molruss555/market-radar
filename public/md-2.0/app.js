@@ -80,6 +80,7 @@ function story(event, index) {
     const impacts = node('div', null, 'impact');
     impacts.append(...event.impacts.map(({ticker, sign}) => impactLabel(ticker, sign)));
     article.append(impacts);
+    if (event.impactMethod === 'gemini') article.append(node('p', local(['Оценка Gemini · не прогноз цены', 'Gemini assessment · not a price forecast', 'Evaluación Gemini · no predice el precio']), 'meta'));
   }
   return article;
 }
@@ -115,6 +116,7 @@ function stock({ticker, price, change, event, volume, asOf, delayMinutes}, index
   }
   article.append(node('h3', title), node('p', summary));
   if (sign) article.append(node('p', `${t('impact')}: ${sign}`, 'impact'));
+  if (sign && event.impactMethod === 'gemini') article.append(node('p', local(['Оценка Gemini · не прогноз цены', 'Gemini assessment · not a price forecast', 'Evaluación Gemini · no predice el precio']), 'meta'));
   article.append(eventMeta(event));
   article.append(control);
   return article;
