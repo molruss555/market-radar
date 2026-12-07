@@ -1,0 +1,51 @@
+import datetime as dt
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from build_md2 import build, normalize_quote  # noqa: E402
+from update_feed import UTC, company_universe, review_digest  # noqa: E402
+
+NOW = dt.datetime(2026, 12, 7, 17, tzinfo=UTC)
+QUOTE = {'asOf': '2026-12-07T16:00:00Z', 'price': 120, 'previousClose': 100, 'volume': 25000}
+ROW = {'id': 'event', 'status': 'published', 'url': 'https://www.sec.gov/report',
+       'publishedAt': '2026-12-07T16:00:00Z', 'source': 'SEC', 'sourceId': 'sec_0000320193',
+       'title': {'en': 'Apple filing'}, 'summary': {'en': 'Source text.'},
+       'category': 'companies', 'priority': 5}
+
+
+class MD2FeedTests(unittest.TestCase):
+    def test_data_entitlement_and_event_association(self):
+        provider = {'source': 'Test provider', 'quotes': {'AAPL': QUOTE}}
+        result = build({'items': [ROW]}, provider, {}, NOW, company_universe())
+        self.assertFalse(result['ranking'])
+        self.assertEqual(result['news'][0]['associated'], ['AAPL'])
+        self.assertEqual(result['news'][0]['impacts'], [])
+        provider['displayAuthorized'] = True
+        result = build({'items': [ROW]}, provider, {}, NOW, company_universe())
+        self.assertEqual(result['ranking'][0]['ticker'], 'AAPL')
+        self.assertAlmostEqual(result['ranking'][0]['change'], 20)
+        self.assertIsNone(result['ranking'][0]['delayMinutes'])
+
+    def test_stale_and_invalid_quotes(self):
+        self.assertIsNone(normalize_quote({**QUOTE, 'asOf': '2026-11-01T00:00:00Z'}, NOW))
+        self.assertIsNone(normalize_quote({**QUOTE, 'price': float('nan')}, NOW))
+        self.assertIsNone(normalize_quote({**QUOTE, 'previousClose': 0}, NOW))
+
+    def test_impact_requires_revision_and_evidence(self):
+        impact = {'ticker': 'AAPL', 'sign': '+', 'evidence': 'Reviewed source passage'}
+        reviews = {'event': {'digest': review_digest(ROW), 'impacts': [impact]}}
+        row = build({'items': [ROW]}, {}, reviews, NOW, company_universe())['news'][0]
+        self.assertEqual(row['impacts'], [{'ticker': 'AAPL', 'sign': '+'}])
+        changed = {**ROW, 'title': {'en': 'Corrected filing'}}
+        row = build({'items': [changed]}, {}, reviews, NOW, company_universe())['news'][0]
+        self.assertEqual(row['impacts'], [])
+
+    def test_future_and_demonstration(self):
+        rows = [{**ROW, 'demo': True}, {**ROW, 'id': 'future', 'status': 'scheduled',
+                'eventDate': '2026-12-08', 'eventTime': '08:30', 'eventZone': 'ET'}]
+        result = build({'items': rows}, {}, {}, NOW, company_universe())['news']
+        self.assertEqual([row['id'] for row in result], ['future'])
+        self.assertTrue(result[0]['upcoming'])
+        self.assertEqual(result[0]['zone'], 'ET')

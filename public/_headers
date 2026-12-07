@@ -11,3 +11,5 @@
   Cache-Control: no-cache
 /md-2.0/*
   Cache-Control: no-cache
+/data/md2.json
+  Cache-Control: no-store

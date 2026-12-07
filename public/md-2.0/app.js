@@ -1,4 +1,4 @@
-import {categories, companies, countries, news, ranking, sectors, sourceStatuses, updated} from './data.js';
+import {aiStatus, categories, companies, countries, headlines, loadFeed, news, offline, quoteStatus, ranking, sectors, sourceStatuses, updated} from './data.js';
 import {marketAt} from './market.js';
 import {languages, strings} from './strings.js';
 
@@ -22,10 +22,11 @@ let section = 'today';
 let kind = 'company';
 let expandNews = false;
 let expandStocks = false;
+let feedError = false;
 
 const local = values => values[languages.indexOf(lang)];
 const t = key => local(strings[key]);
-const dateLabel = date => date.split('-').reverse().join('.');
+const dateLabel = date => date ? date.split('-').reverse().join('.') : '';
 const companyLabel = ({name, ticker}) => `${name} (${ticker})`;
 const marked = (type, value) => watch.some(item => item?.type === type && item.value === value);
 
@@ -52,9 +53,9 @@ function link(text, url) {
 }
 
 function eventMeta(event) {
-  const time = event.time ? ` · ${event.time} ET` : '';
+  const time = event.time ? ` · ${event.time} ${event.zone || ''}`.trimEnd() : '';
   const note = event.upcoming ? `${t('upcoming')} · ` : '';
-  const meta = node('p', `${note}${dateLabel(event.date)}${time} · `, 'meta');
+  const meta = node('p', `${note}${event.period || dateLabel(event.date) || t('unknownDate')}${time} · `, 'meta');
   meta.append(link(`${t('example')} (${event.source})`, event.url));
   return meta;
 }
@@ -65,12 +66,12 @@ function impactLabel(ticker, sign) {
   return value;
 }
 
-function story(event) {
+function story(event, index) {
   const [title, summary] = local(event.copy);
   const article = node('article');
   article.dataset.story = event.id;
   article.append(
-    node('p', `${String(event.id).padStart(2, '0')} / ${local(categories[event.category]).toLocaleUpperCase(lang)}`, 'meta'),
+    node('p', `${String(index + 1).padStart(2, '0')} / ${(categories[event.category] ? local(categories[event.category]) : event.category).toLocaleUpperCase(lang)}`, 'meta'),
     node('h3', title), node('p', summary), eventMeta(event),
   );
   if (event.impacts.length) {
@@ -87,13 +88,13 @@ function add(type, value) {
   write('watch', watch);
 }
 
-function stock({ticker, price, change, event}, index) {
+function stock({ticker, price, change, event, volume, asOf, delayMinutes}, index) {
   const [title, summary] = local(event.copy);
   const article = node('article');
   article.dataset.stock = ticker;
   const amount = new Intl.NumberFormat(lang, {style: 'currency', currency: 'USD'}).format(price);
   const delta = new Intl.NumberFormat(lang, {style: 'percent', signDisplay: 'always', minimumFractionDigits: 2}).format(change / 100);
-  const {sign} = event.impacts.find(impact => impact.ticker === ticker);
+  const sign = event.impacts.find(impact => impact.ticker === ticker)?.sign;
   const control = button(marked('company', ticker) ? t('added') : t('addWatch'), () => {
     add('company', ticker);
     control.textContent = t('added');
@@ -103,9 +104,11 @@ function stock({ticker, price, change, event}, index) {
   article.append(
     node('h3', `${index + 1}. ${companyLabel(companyByTicker.get(ticker))}`),
     node('p', `${amount} USD · ${delta}`),
+    node('p', `${t('volume')} ${new Intl.NumberFormat(lang).format(volume)} · ${quoteStatus.source} · ${dateLabel(asOf.slice(0, 10))} ${asOf.slice(11, 16)} UTC · ${delayMinutes === null ? t('delayUnknown') : `${t('delay')} ${delayMinutes} ${t('minutes')}`}`, 'meta'),
     node('p', title), node('p', summary), eventMeta(event),
-    node('p', `${t('impact')} ${sign}`, 'impact'), control,
   );
+  if (sign) article.append(node('p', `${t('impact')} ${sign}`, 'impact'));
+  article.append(control);
   return article;
 }
 
@@ -123,13 +126,19 @@ function disclosure(open, more, less, content, save) {
 
 function today() {
   const feed = node('section');
-  feed.append(node('h2', t('headlines')), ...news.slice(0, 10).map(story),
-    disclosure(expandNews, 'moreNews', 'lessNews', news.slice(10).map(story), value => { expandNews = value; }));
+  feed.append(node('h2', t('headlines')), ...headlines.slice(0, 10).map(story));
+  if (!headlines.length) feed.append(node('p', t('noNews')));
+  if (headlines.length > 10) {
+    feed.append(disclosure(expandNews, 'moreNews', 'lessNews',
+      headlines.slice(10).map((event, index) => story(event, index + 10)), value => { expandNews = value; }));
+  }
   const stocks = node('section');
-  stocks.append(node('h2', t('ranking')), node('p', t('quotes'), 'notice'),
-    ...ranking.slice(0, 5).map(stock),
-    disclosure(expandStocks, 'moreStocks', 'lessStocks', ranking.slice(5).map((row, index) => stock(row, index + 5)),
-      value => { expandStocks = value; }));
+  stocks.append(node('h2', t('ranking')), node('p', t(ranking.length ? 'quotes' : 'noQuotes'), 'notice'),
+    ...ranking.slice(0, 5).map(stock));
+  if (ranking.length > 5) {
+    stocks.append(disclosure(expandStocks, 'moreStocks', 'lessStocks',
+      ranking.slice(5).map((row, index) => stock(row, index + 5)), value => { expandStocks = value; }));
+  }
   return [feed, stocks];
 }
 
@@ -158,9 +167,9 @@ function select(label, id, options, selected) {
 function matches(event, {type, value}) {
   if (type === 'event') return String(event.id) === value;
   if (type === 'country') return event.country === value;
-  if (type === 'company') return event.impacts.some(impact => impact.ticker === value);
+  if (type === 'company') return event.associated.includes(value);
   return type === 'sector' && (event.category === value ||
-    event.impacts.some(({ticker}) => companyByTicker.get(ticker).sector === value));
+    event.associated.some(ticker => companyByTicker.get(ticker)?.sector === value));
 }
 
 function watchlist() {
@@ -231,13 +240,13 @@ function settings() {
   panel.append(node('h2', t('settings')), language.wrapper, toggle('urgent'), toggle('digest'),
     node('p', t('noPush'), 'meta'));
   const sources = node('section');
-  const minute = updated.slice(11, 16);
+  const timestamp = updated ? `${dateLabel(updated.slice(0, 10))} ${updated.slice(11, 16)} UTC` : '—';
   sources.append(node('h2', t('sources')),
-    node('p', `${t('updated')} · ${dateLabel(updated.slice(0, 10))} ${minute} UTC`),
-    node('p', t('gemini')));
+    node('p', `${t('updated')} · ${timestamp}`),
+    node('p', `Google Gemini · ${t(aiStatus === 'attempted' ? 'aiReview' : 'aiUnavailable')}`));
   const list = node('ul', null, 'watch-list');
   for (const source of sourceStatuses) {
-    list.append(node('li', `${source.name} · ${t(source.available ? 'available' : 'unavailable')}`));
+    list.append(node('li', `${source.name} · ${t(source.ok ? 'available' : 'unavailable')}`));
   }
   sources.append(list);
   return [panel, sources];
@@ -268,12 +277,35 @@ function render() {
     return tab;
   }));
   const pages = {today, watch: watchlist, settings};
-  $('content').replaceChildren(node('p', t('notice'), 'notice'), ...pages[section]());
+  const content = $('content');
+  content.replaceChildren(...pages[section]());
+  if (feedError || offline || updated && Date.now() - Date.parse(updated) > 4 * 3600000) {
+    content.prepend(node('p', t(feedError ? 'feedError' : 'stale'), 'notice'));
+  }
   $('notice').textContent = t('footer');
   updateClock();
 }
 
 render();
+let refreshing = false;
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    await loadFeed();
+    feedError = false;
+  } catch {
+    feedError = true;
+  } finally {
+    refreshing = false;
+    render();
+  }
+}
+refresh();
+window.addEventListener('online', refresh);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh();
+});
 setInterval(updateClock, 1000);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(new URL('./sw.js', import.meta.url)).catch(() => {});

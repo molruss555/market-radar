@@ -1,0 +1,43 @@
+name: MD 2.0 release verification
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'md-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          python -m unittest discover -s tests -p 'test_*.py'
+          node tests/test_clock.cjs
+          node tests/test_ui.cjs
+          node tests/test_md2.mjs
+      - name: Collect and verify official sources
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          AI_MAX_BATCHES: '2'
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+          MD2_EDGAR: '1'
+        run: python scripts/update_feed.py
+      - name: Build candidate and report release blockers
+        env:
+          MD2_QUOTE_FEED_URL: ${{ vars.MD2_QUOTE_FEED_URL }}
+          MD2_QUOTE_FEED_TOKEN: ${{ secrets.MD2_QUOTE_FEED_TOKEN }}
+        run: |
+          python scripts/build_md2.py
+          python scripts/check_md2_release.py
